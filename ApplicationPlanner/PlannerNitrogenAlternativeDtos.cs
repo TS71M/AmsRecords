@@ -16,5 +16,13 @@ public sealed record PlannerNitrogenAlternativePreviewDto(PlannerNitrogenAlterna
     decimal TreatedAreaM2, NitrogenAlternativeSchedule.Result Schedule,
     IReadOnlyList<Guid> ReplacedItemPubIds, IReadOnlyList<PlannerNitrogenAlternativeProductPreviewDto> Products,
     IReadOnlyList<PlannerNitrogenAlternativeNutrientDto> Nutrients, PlannerAllocationGrowthGuidanceDto GrowthGuidance,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlannerNitrogenAlternativeCostDto? CostComparison = null);
-public sealed record PlannerNitrogenAlternativeCostDto(StockFirstNitrogenCostSearch.Result Result, IReadOnlyDictionary<Guid, string> ProductNames);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlannerNitrogenAlternativeCostDto? CostComparison = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SaveUnavailableReason { get; init; }
+}
+public sealed record PlannerNitrogenAlternativeCostDto(StockFirstNitrogenCostSearch.Result Result, IReadOnlyDictionary<Guid, string> ProductNames)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<Guid, StockFirstNitrogenCostSearch.SupplyDates>? SupplyDates { get; init; }
+}

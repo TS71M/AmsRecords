@@ -1,3 +1,4 @@
+using Lib.Utilities;
 using static AmsRecords.Irrigation.IrrigationAdvisorDesignDtos;
 using static AmsRecords.Irrigation.IrrigationVisualSimulatorDtos;
 
@@ -105,7 +106,7 @@ public sealed partial class IrrigationNozzleOptimizer
             {
                 var selected = s.Assignment.Select((choice, h) => prepared[h][choice].Candidate).ToArray();
                 var simulation = _precipitationEngine.Simulate(new(grid,
-                    selected.Select((c, h) => c.SimulationHead with { RuntimeSeconds = s.Runtimes[h] * 60 }).ToArray()));
+                    selected.Select((c, h) => c.SimulationHead with { RuntimeSeconds = RuntimeInSeconds(s.Runtimes[h]) }).ToArray()));
                 var metrics = IrrigationDistributionAnalytics.Analyze(simulation, mask, new(targetDepthMm, 0.1));
                 var mean = Enumerable.Range(0, mask.CellCount).Where(i => mask.Cells[i]).Average(i => s.Depth[i]);
                 var coverage = mean <= Epsilon ? 0 : 100d * Enumerable.Range(0, mask.CellCount).Where(i => mask.Cells[i]).Count(i => s.Depth[i] >= mean * 0.1) / mask.TargetCellCount;
@@ -139,7 +140,8 @@ public sealed partial class IrrigationNozzleOptimizer
         var cells = new double[grid.Height, grid.Width];
         for (var i = 0; i < depth.Length; i++) cells[i / grid.Width, i % grid.Width] = depth[i];
         var simulation = new IrrigationSimulationResult(grid.GridOriginX, grid.GridOriginY, grid.CellSizeM, grid.Width, grid.Height,
-            target, depth.Min(), depth.Max(), depth.Sum() * grid.CellSizeM * grid.CellSizeM / 1000, cells, [], [], IrrigationSimulationConfidence.ManufacturerDerived);
+            target, depth.Min(), depth.Max(), WaterFootprint.CubicMetresFromLitres(depth.Sum() * grid.CellSizeM * grid.CellSizeM),
+            cells, [], [], IrrigationSimulationConfidence.ManufacturerDerived);
         var metrics = IrrigationDistributionAnalytics.Analyze(simulation, mask, new(target, .1));
         var coverage = 100d * Enumerable.Range(0, depth.Length).Count(i => mask.Cells[i] && depth[i] >= .1 * target) / mask.TargetCellCount;
         return new(0, DesignScore(depth, mask), coverage, metrics.ChristiansenUniformityCoefficient * 100,

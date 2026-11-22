@@ -1,3 +1,4 @@
+using Lib.Utilities;
 using static AmsRecords.Irrigation.IrrigationNozzleOptimizerDtos;
 using static AmsRecords.Irrigation.IrrigationVisualSimulatorDtos;
 
@@ -365,7 +366,7 @@ public sealed partial class IrrigationNozzleOptimizer
         IrrigationOptimizationNozzleCandidate candidate,
         IrrigationSimulationGrid grid)
     {
-        var unitHead = candidate.SimulationHead with { RuntimeSeconds = 60d, IsOperating = true };
+        var unitHead = candidate.SimulationHead with { RuntimeSeconds = RuntimeInSeconds(1), IsOperating = true };
         var simulation = _precipitationEngine.Simulate(new IrrigationSimulationRequest(grid, [unitHead]));
         var depths = new double[checked(grid.Width * grid.Height)];
         for (var row = 0; row < grid.Height; row++)
@@ -606,7 +607,7 @@ public sealed partial class IrrigationNozzleOptimizer
             if (mask.Cells[index])
                 targetValues[targetIndex++] = depth[index];
             else
-                outsideAreaVolumeM3 += depth[index] / 1_000d * cellAreaM2;
+                outsideAreaVolumeM3 += WaterFootprint.CubicMetresFromDepth(depth[index], cellAreaM2);
         }
 
         var mean = targetValues.Average();
@@ -627,7 +628,7 @@ public sealed partial class IrrigationNozzleOptimizer
             if (assignment[index] is null || runtimes[index] <= Epsilon)
                 continue;
             flow += assignment[index]!.FlowM3H;
-            totalVolume += assignment[index]!.FlowM3H * runtimes[index] / 60d;
+            totalVolume += WaterFootprint.CubicMetresFromFlowMinutes(assignment[index]!.FlowM3H, runtimes[index]);
         }
 
         return new FastMetrics(
@@ -648,7 +649,7 @@ public sealed partial class IrrigationNozzleOptimizer
         IrrigationNozzleOptimizationRequestDto request,
         IrrigationAreaGridMask mask)
     {
-        var idealVolumeM3 = Math.Max(Epsilon, mask.ApproximateTargetAreaM2 * request.TargetDepthMm / 1_000d);
+        var idealVolumeM3 = Math.Max(Epsilon, WaterFootprint.CubicMetresFromLitres(mask.ApproximateTargetAreaM2 * request.TargetDepthMm));
         return objective switch
         {
             IrrigationOptimizationObjectiveCodes.MaximumDistributionUniformityLowQuarter =>
@@ -799,7 +800,7 @@ public sealed partial class IrrigationNozzleOptimizer
             evaluation.Fast.MeanDepthMm,
             evaluation.Depth.Min(),
             evaluation.Depth.Max(),
-            evaluation.Depth.Sum() / 1_000d * mask.Grid.CellAreaM2,
+            WaterFootprint.CubicMetresFromDepth(evaluation.Depth.Sum(), mask.Grid.CellAreaM2),
             cells,
             [],
             [],

@@ -13,7 +13,13 @@ public static class GtsDtos
         [property: JsonPropertyName("thresholds")] IReadOnlyList<GtsThresholdHitDto> Thresholds,
         [property: JsonPropertyName("weedTimings")] IReadOnlyList<GtsTimingDto> WeedTimings,
         [property: JsonPropertyName("completeness")] GtsDataCompletenessDto? Completeness = null
-    );
+    )
+    {
+        // Calculations and thresholds in this response are canonical Celsius degree-days.
+        [JsonPropertyName("temperatureUnitShort")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? TemperatureUnitShort { get; init; }
+    }
 
     public sealed record GtsDataCompletenessDto(
         [property: JsonPropertyName("isComplete")] bool IsComplete,

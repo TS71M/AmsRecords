@@ -70,7 +70,9 @@ public static class WorkMessagingDtos
 
     public sealed record WorkMessageCreateDto(
         [property: JsonPropertyName("body")] string? Body,
-        [property: JsonPropertyName("imagePubId")] Guid? ImagePubId = null);
+        [property: JsonPropertyName("imagePubId")] Guid? ImagePubId = null,
+        [property: JsonPropertyName("expectedAudienceToken"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        string? ExpectedAudienceToken = null);
 
     public sealed record WorkDirectConversationCreateDto(
         [property: JsonPropertyName("participantUserPubId")] Guid ParticipantUserPubId);

@@ -1,3 +1,6 @@
+using Lib.Utilities;
+using Unit = Lib.Enums.Units;
+
 namespace AmsRecords.Irrigation;
 
 /// <summary>
@@ -147,8 +150,9 @@ public sealed record HydraulicNetworkResult(
 public static class HydraulicNetworkSolver
 {
     const double GravityMS2 = 9.80665;
-    const double PascalsPerBar = 100_000d;
-    const double SecondsPerHour = 3_600d;
+    static readonly double PascalsPerBar = (double)AgronomyUnitCatalog.Convert(1m, Unit.bar, Unit.pa);
+    static readonly double MillimetresPerMetre = (double)AgronomyUnitCatalog.Convert(1m, Unit.m, Unit.mm);
+    const double SecondsPerHour = TimeSpan.TicksPerHour / TimeSpan.TicksPerSecond;
 
     public static HydraulicNetworkResult Solve(
         HydraulicNetworkInput? input,
@@ -560,12 +564,12 @@ public static class HydraulicNetworkSolver
         if (flowM3H <= 0d)
             return new(0d, 0d, 0d, 0d);
 
-        var diameterM = pipe.InternalDiameterMm / 1_000d;
+        var diameterM = pipe.InternalDiameterMm / MillimetresPerMetre;
         var flowM3S = flowM3H / SecondsPerHour;
         var areaM2 = Math.PI * diameterM * diameterM / 4d;
         var velocity = flowM3S / areaM2;
         var reynolds = velocity * diameterM / settings.KinematicViscosityM2S;
-        var relativeRoughness = (pipe.AbsoluteRoughnessMm / 1_000d) / diameterM;
+        var relativeRoughness = (pipe.AbsoluteRoughnessMm / MillimetresPerMetre) / diameterM;
         var frictionFactor = DarcyFrictionFactor(reynolds, relativeRoughness);
         var headLossM = frictionFactor * (pipe.LengthM / diameterM) *
                         velocity * velocity / (2d * GravityMS2);

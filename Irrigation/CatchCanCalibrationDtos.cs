@@ -1,4 +1,6 @@
 using static AmsRecords.Irrigation.IrrigationDigitalTwinDtos;
+using Lib.Utilities;
+using Unit = Lib.Enums.Units;
 
 namespace AmsRecords.Irrigation;
 
@@ -105,7 +107,30 @@ public static class CatchCanCalibrationDtos
 /// <summary>Pure calculations shared by catch-can imports, persistence, API responses, and tests.</summary>
 public static class CatchCanCalibration
 {
+    public const int MaximumRuntimeSeconds = 1_800;
     public const int MaximumMeasurementsPerTest = 500;
+
+    public static bool TryReadRuntime(decimal? amount, string? symbol, out int seconds)
+    {
+        seconds = 0;
+        var unit = AgronomyUnitCatalog.Find(symbol, Lib.Enums.UnitTypes.Duration);
+        return unit is not null && AgronomyUnitCatalog.TryConvert(amount, unit.Id, Unit.duration_second, out var canonical)
+            && TryWholeRuntimeSeconds(canonical, out seconds);
+    }
+
+    public static bool TryWholeRuntimeSeconds(decimal? canonicalSeconds, out int seconds)
+    {
+        seconds = 0;
+        if (canonicalSeconds is not { } amount) return false;
+
+        // A unit switch can express a whole second as a repeating decimal.
+        var whole = decimal.Round(amount, 0, MidpointRounding.AwayFromZero);
+        if (whole is < 1 or > MaximumRuntimeSeconds || Math.Abs(amount - whole) > .000000001m)
+            return false;
+
+        seconds = (int)whole;
+        return true;
+    }
 
     public static decimal CalculateAppliedDepthMm(decimal collectedMl, decimal containerAreaCm2)
     {
@@ -114,10 +139,9 @@ public static class CatchCanCalibration
         if (containerAreaCm2 <= 0m)
             throw new ArgumentOutOfRangeException(nameof(containerAreaCm2), "Container area must be greater than zero.");
 
-        // SI conversion: m3 / m2 = m, then convert metres to millimetres.
-        var volumeM3 = collectedMl / 1_000_000m;
-        var areaM2 = containerAreaCm2 / 10_000m;
-        return volumeM3 / areaM2 * 1_000m;
+        var volumeM3 = AgronomyUnitCatalog.Convert(collectedMl, Unit.ml, Unit.m3);
+        var areaM2 = AgronomyUnitCatalog.Convert(containerAreaCm2, Unit.cm2, Unit.m2);
+        return WaterFootprint.MillimetresFromVolume(volumeM3, areaM2);
     }
 
     public static CatchCanCalibrationDtos.CatchCanDistributionMetricsDto AnalyzeMeasurements(
@@ -206,6 +230,8 @@ public sealed record CatchCanCsvRow(
 
 public static class CatchCanCsvParser
 {
+    sealed record Column(int Index, string Label, Unit Unit, Unit CanonicalUnit);
+
     public static IReadOnlyList<CatchCanCsvRow> Parse(string csv)
     {
         if (string.IsNullOrWhiteSpace(csv))
@@ -214,17 +240,15 @@ public static class CatchCanCsvParser
         var records = ReadRecords(csv);
         if (records.Count < 2)
             throw new ArgumentException("The CSV file needs a header and at least one data row.", nameof(csv));
-        var headers = records[0]
-            .Select((value, index) => (Name: NormalizeHeader(value), Index: index))
-            .Where(item => item.Name.Length > 0)
-            .GroupBy(item => item.Name)
-            .ToDictionary(group => group.Key, group => group.First().Index, StringComparer.OrdinalIgnoreCase);
-        var xIndex = RequiredHeader(headers, "x");
-        var yIndex = RequiredHeader(headers, "y");
-        var appliedIndex = OptionalHeader(headers, "appliedmm");
-        var volumeIndex = OptionalHeader(headers, "collectedml");
-        var areaIndex = OptionalHeader(headers, "containerareacm2");
-        if (!appliedIndex.HasValue && (!volumeIndex.HasValue || !areaIndex.HasValue))
+        var headers = records[0];
+        var xColumn = FindColumn(headers, "X", "X", Unit.m)
+            ?? throw new ArgumentException("CSV column 'X' is required.");
+        var yColumn = FindColumn(headers, "Y", "Y", Unit.m)
+            ?? throw new ArgumentException("CSV column 'Y' is required.");
+        var appliedColumn = FindColumn(headers, "Applied", "AppliedMm", Unit.rain_mm);
+        var volumeColumn = FindColumn(headers, "Collected", "CollectedMl", Unit.ml);
+        var areaColumn = FindColumn(headers, "ContainerArea", "ContainerAreaCm2", Unit.cm2);
+        if (appliedColumn is null && (volumeColumn is null || areaColumn is null))
             throw new ArgumentException("CSV needs AppliedMm, or both CollectedMl and ContainerAreaCm2 columns.", nameof(csv));
 
         var result = new List<CatchCanCsvRow>();
@@ -234,11 +258,11 @@ public static class CatchCanCsvParser
             if (record.All(string.IsNullOrWhiteSpace))
                 continue;
             var rowNumber = recordIndex + 1;
-            var x = RequiredDouble(record, xIndex, "X", rowNumber);
-            var y = RequiredDouble(record, yIndex, "Y", rowNumber);
-            var applied = OptionalDecimal(record, appliedIndex, "AppliedMm", rowNumber);
-            var volume = OptionalDecimal(record, volumeIndex, "CollectedMl", rowNumber);
-            var area = OptionalDecimal(record, areaIndex, "ContainerAreaCm2", rowNumber);
+            var x = ReadCoordinate(record, xColumn, rowNumber);
+            var y = ReadCoordinate(record, yColumn, rowNumber);
+            var applied = ReadMeasurement(record, appliedColumn, rowNumber);
+            var volume = ReadMeasurement(record, volumeColumn, rowNumber);
+            var area = ReadMeasurement(record, areaColumn, rowNumber);
             if (!applied.HasValue && (!volume.HasValue || !area.HasValue))
                 throw new ArgumentException($"CSV row {rowNumber} needs AppliedMm, or both CollectedMl and ContainerAreaCm2.", nameof(csv));
             result.Add(new CatchCanCsvRow(x, y, applied, volume, area));
@@ -304,36 +328,62 @@ public static class CatchCanCsvParser
         return records;
     }
 
-    static int RequiredHeader(IReadOnlyDictionary<string, int> headers, string name)
-        => headers.TryGetValue(name, out var index)
-            ? index
-            : throw new ArgumentException($"CSV column '{name}' is required.");
+    static Column? FindColumn(IReadOnlyList<string> headers, string label, string legacy, Unit canonical)
+    {
+        Column? match = null;
+        for (var index = 0; index < headers.Count; index++)
+        {
+            var header = headers[index].Trim().TrimStart('\uFEFF');
+            var opening = header.IndexOf('[');
+            var name = opening < 0 ? header : header[..opening];
+            var id = canonical;
+            if (opening >= 0 && NormalizeHeader(name) == NormalizeHeader(label))
+            {
+                if (!header.EndsWith(']') || AgronomyUnitCatalog.Find(header[(opening + 1)..^1],
+                    AgronomyUnitCatalog.Get(canonical).Type) is not { } unit)
+                    throw new ArgumentException($"CSV column '{label}' has an unsupported unit.");
+                id = unit.Id;
+            }
+            else if (opening >= 0 || NormalizeHeader(name) != NormalizeHeader(legacy))
+                continue;
 
-    static int? OptionalHeader(IReadOnlyDictionary<string, int> headers, string name)
-        => headers.TryGetValue(name, out var index) ? index : null;
+            if (match is not null)
+                throw new ArgumentException($"CSV contains more than one '{label}' column.");
+            match = new Column(index, label, id, canonical);
+        }
+        return match;
+    }
 
     static string NormalizeHeader(string value)
         => new(value.Trim().Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 
-    static double RequiredDouble(IReadOnlyList<string> record, int index, string label, int row)
+    static double ReadCoordinate(IReadOnlyList<string> record, Column column, int row)
     {
-        var value = Read(record, index);
-        if (double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed) &&
-            double.IsFinite(parsed))
-            return parsed;
-        throw new ArgumentException($"CSV row {row} has an invalid {label} value.");
+        var value = Read(record, column.Index);
+        if (!double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+        {
+            if (!AgronomyQuantityNumber.TryParseFraction(value, out var fraction))
+                throw new ArgumentException($"CSV row {row} has an invalid {column.Label} value.");
+            parsed = (double)fraction;
+        }
+        var unit = AgronomyUnitCatalog.Get(column.Unit);
+        var metres = UnitScale.ToBase(parsed, (double)unit.Factor, (double)unit.Offset);
+        return double.IsFinite(metres) ? metres
+            : throw new ArgumentException($"CSV row {row} has an invalid {column.Label} value.");
     }
 
-    static decimal? OptionalDecimal(IReadOnlyList<string> record, int? index, string label, int row)
+    static decimal? ReadMeasurement(IReadOnlyList<string> record, Column? column, int row)
     {
-        if (!index.HasValue)
+        if (column is null)
             return null;
-        var value = Read(record, index.Value);
+        var value = Read(record, column.Index);
         if (string.IsNullOrWhiteSpace(value))
             return null;
-        if (decimal.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
-            return parsed;
-        throw new ArgumentException($"CSV row {row} has an invalid {label} value.");
+        if ((decimal.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+                || AgronomyQuantityNumber.TryParseFraction(value, out parsed))
+            && AgronomyUnitCatalog.TryConvert(parsed, column.Unit, column.CanonicalUnit, out var converted))
+            return converted;
+        throw new ArgumentException($"CSV row {row} has an invalid {column.Label} value.");
     }
 
     static string Read(IReadOnlyList<string> record, int index)

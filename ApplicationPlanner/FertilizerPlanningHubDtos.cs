@@ -6,7 +6,10 @@ public static class FertilizerPlanningHubDtos
     public const string ApproveAction = "approve-fertilizer-plan";
     public const int MaximumFields = 500;
     public sealed record Hub(int Year, IReadOnlyList<Site> Sites);
-    public sealed record Site(Guid FieldPubId, string FieldName, string OwnerName, bool CanEdit, IReadOnlyList<Plan> Plans);
+    public sealed record Site(Guid FieldPubId, string FieldName, string OwnerName, bool CanEdit, IReadOnlyList<Plan> Plans)
+    {
+        public bool IsYearLocked { get; init; }
+    }
     public sealed record Plan(Guid PubId, string Name, string Status)
     {
         public Guid? RevisionPubId { get; init; }

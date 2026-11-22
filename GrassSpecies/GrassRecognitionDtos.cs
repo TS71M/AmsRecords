@@ -90,7 +90,12 @@ public static class GrassRecognition
         [property: JsonPropertyName("canReview")] bool CanReview,
         [property: JsonPropertyName("photos")] IReadOnlyList<Photo> Photos,
         [property: JsonPropertyName("appliedAtUtc")] DateTime? AppliedAtUtc = null,
-        [property: JsonPropertyName("reopenedAtUtc")] DateTime? ReopenedAtUtc = null);
+        [property: JsonPropertyName("reopenedAtUtc")] DateTime? ReopenedAtUtc = null)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("fieldPubId")]
+        public Guid? FieldPubId { get; init; }
+    }
     public sealed record Review(
         [property: JsonPropertyName("expectedVersion")] int ExpectedVersion,
         [property: JsonPropertyName("action")] string Action,

@@ -1,4 +1,6 @@
 using AmsRecords.LeafNitrate;
+using Lib.Planning;
+using System.Text.Json.Serialization;
 using static AmsRecords.LeafNitrate.LeafNitrateDtos;
 using static AmsRecords.RiskManagement.DollarSpotDtos;
 
@@ -22,11 +24,13 @@ public static class AssistantDraftKinds
     public const string FieldApplication = "field_application";
     public const string Product = "product";
     public const string ProductList = "product_list";
+    public const string ProcurementOrderAction = "procurement_order_action";
     public const string SoilImport = "soil_import";
     public const string WaterImport = "water_import";
     public const string ModuleAccess = "module_access";
     public const string ModulePilotRevocation = "module_pilot_revocation";
     public const string ModulePilotExpiry = "module_pilot_expiry";
+    public const string ModulePilotDatedBatch = "module_pilot_dated_batch";
     public const string ModulePilotNoExpiry = "module_pilot_no_expiry";
 }
 
@@ -50,11 +54,15 @@ public sealed record AssistantDraftDto(
     AssistantModuleAccessDraftDto? ModuleAccess = null,
     AmsRecords.Products.ProductsDtos.ProductListImportPreviewDto? ProductList = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantReportedMeasurementDto? ReportedMeasurement { get; init; }
     public AssistantLeafNitrateDraftDto? LeafNitrate { get; init; }
     public AssistantDollarSpotObservationDraftDto? DollarSpotObservation { get; init; }
     public AmsRecords.Irrigation.CatchCanCalibrationDtos.CatchCanTestSaveDto? CatchCanTest { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public AmsRecords.Fields.FieldDiaryDtos.FieldDiaryManualEventUpsertDto? DiaryEvent { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? DiaryEventReplacementPubId { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public AssistantSnagReportDto? SnagReport { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -65,7 +73,13 @@ public sealed record AssistantDraftDto(
     public AssistantFertilizerAllocationDraftDto? FertilizerAllocation { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public AssistantFieldApplicationDraftDto? FieldApplication { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantProcurementOrderActionDto? ProcurementOrderAction { get; init; }
 }
+
+public sealed record AssistantProcurementOrderActionDto(Guid OrderPubId, Guid Version, string Action, string? Note);
+
+public sealed record AssistantReportedMeasurementDto(decimal Value, string Unit);
 
 public sealed record AssistantFieldApplicationDraftDto(AmsRecords.ApplicationPlanner.RecordFieldApplicationDto Entry,
     IReadOnlyList<AmsRecords.ApplicationPlanner.FieldApplicationCandidateDto> Products,
@@ -175,11 +189,23 @@ public sealed record AssistantFertilizerAlternativeDraftDto(Guid PlanPubId, Guid
 
 public sealed record AssistantFertilizerDraftDto(Guid PlanPubId, Guid RevisionPubId, Guid ZonePubId,
     Guid? ProductSnapshotPubId, int Year, string ProductName, DateOnly? StartDate, DateOnly? EndDate,
-    decimal NitrogenAtFullGrowthGramsPerM2, decimal CutoffPercent, int IntervalDays = 14, bool AdjustExisting = false);
+    decimal NitrogenAtFullGrowthGramsPerM2, decimal CutoffPercent, int IntervalDays = 14, bool AdjustExisting = false,
+    FertilizerApplicationRateUnit? NitrogenDisplayUnit = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GrowthScheduleProgramme? ExpectedSourceProgramme { get; init; }
+
+    [JsonIgnore]
+    public FertilizerApplicationRateUnit EffectiveNitrogenUnit =>
+        NitrogenDisplayUnit is { } unit && NitrogenRateUnits.Find(unit) is not null
+            ? unit : NitrogenRateUnits.CanonicalUnit;
+}
 
 public sealed record AssistantFieldDetailsDto
 {
-    [System.ComponentModel.DataAnnotations.StringLength(200)] public string? Website { get; init; }
+    public const int MaximumWebsiteLength = 200;
+
+    [System.ComponentModel.DataAnnotations.StringLength(MaximumWebsiteLength)] public string? Website { get; init; }
     [System.ComponentModel.DataAnnotations.StringLength(200)] public string? Address1 { get; init; }
     [System.ComponentModel.DataAnnotations.StringLength(200)] public string? Address2 { get; init; }
     [System.ComponentModel.DataAnnotations.StringLength(60)] public string? Town { get; init; }

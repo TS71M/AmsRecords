@@ -1,7 +1,16 @@
+using Lib.Utilities;
+using UnitId = Lib.Enums.Units;
+
 namespace AmsRecords.Irrigation;
 
 public static class IrrigationVisualSimulatorDtos
 {
+    static readonly AgronomyUnitDefinition Minute = AgronomyUnitCatalog.Get(UnitId.duration_minute);
+    static readonly AgronomyUnitDefinition Second = AgronomyUnitCatalog.Get(UnitId.duration_second);
+
+    public static double RuntimeInSeconds(double minutes)
+        => UnitScale.Convert(minutes, (double)Minute.Factor, (double)Minute.Offset, (double)Second.Factor, (double)Second.Offset);
+
     public sealed record IrrigationSimulatorNozzleSourceDto(Guid PubId, string Label);
     public sealed record IrrigationNozzleComparisonDto(int Position, string Label, string Recorded, string Recommended, bool Matches);
     public sealed record IrrigationSimulatorPortDto(string Key, Guid ComponentPubId, string State = "installed");
@@ -116,7 +125,10 @@ public static class IrrigationVisualSimulatorDtos
         [property: JsonPropertyName("rotationSeconds")] decimal? RotationSeconds = null,
         [property: JsonPropertyName("setPubId")] Guid? SetPubId = null,
         [property: JsonPropertyName("evidenceBasis")] string? EvidenceBasis = null,
-        decimal? OrientationDegrees = null, IReadOnlyList<IrrigationSimulatorSprayJetDto>? SprayJets = null, double? ApplicationAreaM2 = null);
+        decimal? OrientationDegrees = null, IReadOnlyList<IrrigationSimulatorSprayJetDto>? SprayJets = null, double? ApplicationAreaM2 = null)
+    {
+        [JsonPropertyName("runtimeSeconds")] public double RuntimeSeconds => RuntimeInSeconds(RuntimeMinutes);
+    }
 
     public sealed record IrrigationSimulatorGridDto(
         [property: JsonPropertyName("originX")] double OriginX,

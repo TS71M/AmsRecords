@@ -53,6 +53,8 @@ public static class FieldDiaryDtos
         [property: JsonPropertyName("surfacePubId")] Guid? SurfacePubId
     );
 
+    public sealed record FieldDiaryManualEventReviewDto(Guid EventPubId, string FieldName, FieldDiaryManualEventUpsertDto Entry);
+
     public sealed record FieldDiaryTimelineQueryDto(
         [property: JsonPropertyName("fromUtc")] DateTime? FromUtc,
         [property: JsonPropertyName("toUtc")] DateTime? ToUtc,

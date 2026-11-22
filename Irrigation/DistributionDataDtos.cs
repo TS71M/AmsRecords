@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using static AmsRecords.Irrigation.SprinklerPerformanceDtos;
 
 namespace AmsRecords.Irrigation;
@@ -33,15 +34,28 @@ public sealed record DistributionMeasurementImport
     public decimal ArcDegrees { get; init; } = 360;
     public decimal HeightM { get; init; }
     public decimal FlowM3H { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DistributionMeasurementQuantity? Pressure { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DistributionMeasurementQuantity? Height { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DistributionMeasurementQuantity? Flow { get; init; }
     public string DistanceUnit { get; init; } = "m";
     public string ApplicationUnit { get; init; } = "mm/h";
     public IReadOnlyList<DistributionMeasurementPoint> Points { get; init; } = [];
 }
 
+public sealed record DistributionMeasurementQuantity(decimal? Value, string? Unit);
+public sealed record DistributionReportedQuantities(DistributionMeasurementQuantity? Pressure,
+    DistributionMeasurementQuantity? Flow, DistributionMeasurementQuantity? Height);
 public sealed record DistributionMeasurementPoint(decimal Distance, decimal Application);
 public sealed record DistributionTestContext(decimal RadiusM, decimal FlowM3H, decimal ArcDegrees, decimal HeightM);
 public sealed record DistributionImportRequest(string Json, bool Confirmed = false);
 public sealed record DistributionImportPreview(
     DistributionMeasurementImport Evidence, decimal RadiusM,
     IReadOnlyList<SprinklerDistributionPointSaveDto> NormalizedPoints, string Warning,
-    double? IntegratedFlowM3H = null, double? FlowRecoveryPercent = null);
+    double? IntegratedFlowM3H = null, double? FlowRecoveryPercent = null)
+{
+    [JsonIgnore]
+    public DistributionReportedQuantities? ReportedQuantities { get; init; }
+}

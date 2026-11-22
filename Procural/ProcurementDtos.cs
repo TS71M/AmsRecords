@@ -138,7 +138,8 @@ public static class ProcurementDtos
         [property: JsonPropertyName("preferredSupplierName")] string PreferredSupplierName,
         [property: JsonPropertyName("quantity")] decimal Quantity,
         [property: JsonPropertyName("quantityLabel")] string QuantityLabel,
-        [property: JsonPropertyName("notes")] string Notes
+        [property: JsonPropertyName("notes")] string Notes,
+        [property: JsonPropertyName("packUnitLabelSnapshot")] string? PackUnitLabelSnapshot = null
     );
 
     public record PurchaseRequisitionLineInputDto(
@@ -147,7 +148,8 @@ public static class ProcurementDtos
         [property: JsonPropertyName("quantity")] decimal Quantity,
         [property: JsonPropertyName("notes")]
         [param: MaxLength(500)]
-        string? Notes
+        string? Notes,
+        [property: JsonPropertyName("quantityUnit")] Lib.Enums.Units? QuantityUnit = null
     );
 
     public record PurchaseRequisitionListDto(

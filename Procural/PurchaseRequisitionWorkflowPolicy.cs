@@ -1,4 +1,5 @@
 using Lib.Enums;
+using CatalogUnit = Lib.Enums.Units;
 
 namespace AmsRecords.Procural;
 
@@ -10,6 +11,11 @@ public sealed record ProcurementTransitionRule(
 
 public static class PurchaseRequisitionWorkflowPolicy
 {
+    public static bool TryNormalizeQuantity(decimal entered, CatalogUnit? enteredUnit, CatalogUnit? packUnit, out decimal quantity)
+        => ProcurementReceivingPolicy.TryConvertQuantity(entered, enteredUnit, packUnit, out quantity)
+            && quantity is > 0 and <= 999_999_999_999_999.999m
+            && decimal.Round(quantity, ProcurementReceivingPolicy.QuantityDecimals) == quantity;
+
     public static IReadOnlyList<ProcurementTransitionRule> Rules { get; } =
     [
         new(PurchaseRequisitionStatus.Draft, PurchaseRequisitionStatus.Submitted, ProcurementPermissionCatalog.CreateRequest),

@@ -6,4 +6,4 @@ public sealed record PlannerZoneOption(Guid PubId, string ZoneName, decimal Trea
 public sealed record ApplicationPlannerSeasonContextDto(Guid FieldPubId, string FieldName, int Year,
     Guid? PlanPubId, Guid? RevisionPubId, IReadOnlyList<PlannerPlanOption> Plans,
     IReadOnlyList<PlannerRevisionOption> Revisions, IReadOnlyList<PlannerZoneOption> Zones,
-    int CapturedAreaCount, int UsableZoneCount, int UsableProductCount, int TargetCount);
+    int CapturedAreaCount, int UsableZoneCount, int UsableProductCount, int TargetCount, bool IsYearLocked = false);

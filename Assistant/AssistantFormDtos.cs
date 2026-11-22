@@ -14,6 +14,10 @@ public sealed record AssistantModuleFieldReviewDto(string ModuleKey, string Revi
 public sealed record AssistantStaffFieldReviewDto(Guid CompanyId, Guid UserId, string ReviewStamp);
 public sealed record AssistantLeafNitrateThresholdReviewDto(Guid? SurfaceId);
 public sealed record AssistantProductImportNitrogenDependencyDto(Guid FieldId, Guid NutrientId);
+public sealed record AssistantLabImportMetadataReviewDto(Guid SourceId, bool Water,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WaterResultCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AssistantSoilImportReadingReviewDto? SoilReading = null);
+public sealed record AssistantSoilImportReadingReviewDto(string Sample, Guid AnalyteId, Guid? UnitId);
 public sealed record AssistantFormFieldDto(Guid Id, string Label, string Type, string Value,
     IReadOnlyList<AssistantFormChoiceDto>? Choices = null, string? WaterResultCode = null,
     Guid? SoilAnalytePubId = null, Guid? SoilUnitPubId = null, Guid? SurfacePubId = null,
@@ -23,6 +27,18 @@ public sealed record AssistantFormFieldDto(Guid Id, string Label, string Type, s
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AreaGrassSpeciesId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? AreaGrassBaselinePercent = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PlannerAlternativeProductId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WaterQualifiedReading { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SoilQualifiedReading { get; init; }
+
+    [JsonIgnore]
+    public bool SupportsLabQualifier => WaterQualifiedReading || SoilQualifiedReading;
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ProcurementPolicyProperty { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -42,6 +58,14 @@ public sealed record AssistantFormFieldDto(Guid Id, string Label, string Type, s
     public string? ApplicationDoseProperty { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ProductImportDeclaredCode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReceiptProperty { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ReceiptLineId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? QuoteProperty { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? QuoteProductId { get; init; }
 }
 public sealed record AssistantFormSnapshotDto(Guid Id, IReadOnlyList<AssistantFormFieldDto> Fields, Guid? PhotoFieldId = null,
     Guid? TdrMeasurementPubId = null, Guid? SoilSurfacePubId = null, Guid? DiagnosticRequestPubId = null,
@@ -64,11 +88,37 @@ public sealed record AssistantFormSnapshotDto(Guid Id, IReadOnlyList<AssistantFo
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? ProductSiteNameFieldId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ProductCreationChoiceIbuId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ProductCreationSiteIbuId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PendingProductCreationChoices { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantSurfaceCreationReviewDto? SurfaceCreationReview { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AssistantLeafNitrateThresholdReviewDto? LeafNitrateThresholdReview { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? FieldAddressReviewId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? WeatherLocationReviewId { get; init; }
     public Guid? OrganizationAddressReviewId { get; init; }
     public Guid? PrimaryFieldContactReviewId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DiagnosticConditionReply { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DiagnosticReviewSourceVersion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? LeafNitrateReviewId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LeafNitrateReviewVersion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? MeasurementEditReviewId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MeasurementEditReviewVersion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? MeasurementEditUnitId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MeasurementEditModule { get; init; }
     public Guid? OrganizationContactDetailsReviewId { get; init; }
     public Guid? AccountContactDetailsReviewId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -93,6 +143,8 @@ public sealed record AssistantFormSnapshotDto(Guid Id, IReadOnlyList<AssistantFo
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AssistantProductImportNitrogenDependencyDto? ProductImportNitrogenDependency { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantLabImportMetadataReviewDto? LabImportMetadataReview { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? PlannerAreaCandidatePage { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? PlannerFrozenAreaId { get; init; }
@@ -104,6 +156,9 @@ public sealed record AssistantFormSnapshotDto(Guid Id, IReadOnlyList<AssistantFo
     public AssistantPlannerZoneReviewDto? PlannerZoneReview { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? IrrigationDesignSurfaceId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? IrrigationSimulatorAreaId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Guid>? ApplicationCorrectionExecutionIds { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -112,7 +167,15 @@ public sealed record AssistantFormSnapshotDto(Guid Id, IReadOnlyList<AssistantFo
     public string? StaffDirectReportStamp { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? TemporaryReplacementCompanyId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ReceiptOrderVersion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantQuoteReviewDto? QuoteReview { get; init; }
 }
+
+public sealed record AssistantQuoteReviewDto(Guid QuoteId, Guid Version,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SelectResponse = false);
+public sealed record AssistantSurfaceCreationReviewDto(Guid AreaId, string Unit, Guid? HoleId = null);
 public sealed record AssistantPlannerZoneReviewDto(Guid? ZoneId, string Token, IReadOnlyList<Guid> SelectedAreaIds);
 public sealed record AssistantFormValueDto(Guid FieldId, string Value);
 public sealed record AssistantRequisitionLineDto(Guid ProductId, string Quantity, string Unit, string? Notes);
@@ -211,6 +274,8 @@ public static class AssistantFormPolicy
             || form.Fields.Any(f => f is null || f.Id == Guid.Empty || string.IsNullOrWhiteSpace(f.Label)
                 || f.Label.Length > 160 || !Types.Contains(f.Type) || f.Value is null || f.Value.Length > 2000
                 || f.WaterResultCode is { } code && (string.IsNullOrWhiteSpace(code) || code.Length > 80)
+                || f.WaterQualifiedReading && (f.WaterResultCode is null || f.Type != "number" || f.WaterThresholdBound is not null)
+                || f.SoilQualifiedReading && !f.SoilAnalytePubId.HasValue
                 || f.WaterThresholdBound is not null && (f.WaterThresholdBound is not ("minimum" or "maximum")
                     || f.WaterResultCode is null || f.Type != "number")
                 || f.SoilAnalytePubId == Guid.Empty || f.SoilUnitPubId == Guid.Empty
@@ -219,6 +284,7 @@ public static class AssistantFormPolicy
                 || f.SurfacePubId == Guid.Empty
                 || f.AreaGrassSpeciesId == Guid.Empty || f.AreaGrassSpeciesId.HasValue != f.AreaGrassBaselinePercent.HasValue
                 || f.AreaGrassSpeciesId.HasValue && (f.Type != "number" || f.AreaGrassBaselinePercent is < 0 or > 100)
+                || f.PlannerAlternativeProductId == Guid.Empty || f.PlannerAlternativeProductId.HasValue && f.Type != "number"
                 || f.RequisitionLineId == Guid.Empty
                 || f.RequisitionLineId.HasValue && (!form.RequisitionVersion.HasValue || f.Type is not ("select" or "text")
                     || f.SurfacePubId.HasValue || f.WaterResultCode is not null || f.SoilAnalytePubId.HasValue)

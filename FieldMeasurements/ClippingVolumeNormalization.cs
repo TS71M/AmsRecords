@@ -1,3 +1,6 @@
+using Lib.Utilities;
+using UnitId = Lib.Enums.Units;
+
 namespace AmsRecords.FieldMeasurements;
 
 /// <summary>
@@ -8,6 +11,8 @@ public static class ClippingVolumeNormalization
 {
     public const string DailyRateUnit = "mL/m²/day";
     public const string StandardUnit = "mL/m²";
+    public const int StoragePrecision = 3;
+    static readonly decimal HoursPerDay = AgronomyUnitCatalog.Convert(1m, UnitId.duration_day, UnitId.duration_hour);
 
     public static decimal? CalculateMlPerM2(decimal canonicalLitres, decimal? sampleAreaM2)
     {
@@ -16,8 +21,7 @@ public static class ClippingVolumeNormalization
         if (!sampleAreaM2.HasValue || sampleAreaM2.Value <= 0m)
             return null;
 
-        return decimal.Round(canonicalLitres * 1_000m / sampleAreaM2.Value, 2,
-            MidpointRounding.AwayFromZero);
+        return AgronomyUnitCatalog.Convert(canonicalLitres, UnitId.l, UnitId.ml) / sampleAreaM2.Value;
     }
 
     public static decimal? CalculateMlPerM2PerDay(
@@ -30,11 +34,13 @@ public static class ClippingVolumeNormalization
         if (!yield.HasValue || !previousMeasurementAtUtc.HasValue)
             return null;
 
-        var elapsedHours = (measuredAtUtc - previousMeasurementAtUtc.Value).TotalHours;
-        if (elapsedHours <= 0d)
+        var elapsedHours = ClippingIntervalPolicy.ElapsedHours(measuredAtUtc - previousMeasurementAtUtc.Value);
+        if (elapsedHours <= 0m)
             return null;
 
-        return decimal.Round(yield.Value * 24m / (decimal)elapsedHours, 2,
-            MidpointRounding.AwayFromZero);
+        return DailyRate(yield.Value, elapsedHours);
     }
+
+    internal static decimal DailyRate(decimal totalYield, decimal elapsedHours)
+        => totalYield * HoursPerDay / elapsedHours;
 }

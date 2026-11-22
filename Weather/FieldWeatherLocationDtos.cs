@@ -7,10 +7,11 @@ public static class FieldWeatherLocationRules
     public static readonly Guid PrimaryLocationPubId = Guid.Empty;
 
     public static string? Validate(string? name, decimal latitude, decimal longitude)
+        => string.IsNullOrWhiteSpace(name) ? "Location name is required." : ValidateDraft(name, latitude, longitude);
+
+    public static string? ValidateDraft(string? name, decimal? latitude, decimal? longitude)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            return "Location name is required.";
-        if (name.Trim().Length > MaxNameLength)
+        if (name?.Trim().Length > MaxNameLength)
             return $"Location name must not exceed {MaxNameLength} characters.";
         if (latitude is < -90m or > 90m)
             return "Latitude must be between -90 and 90.";

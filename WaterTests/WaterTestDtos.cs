@@ -141,7 +141,8 @@ public static class WaterTestDtos
         [property: JsonPropertyName("confidence")] decimal Confidence,
         [property: JsonPropertyName("reportedUnit")] string? ReportedUnit = null,
         [property: JsonPropertyName("reportedBasis")] string? ReportedBasis = null,
-        [property: JsonPropertyName("needsReview")] bool NeedsReview = false
+        [property: JsonPropertyName("needsReview")] bool NeedsReview = false,
+        [property: JsonPropertyName("reportedReading")] string? ReportedReading = null
     );
 
     public sealed record WaterTestDocumentImportCreateDto(

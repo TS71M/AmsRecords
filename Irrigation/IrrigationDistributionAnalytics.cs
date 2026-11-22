@@ -1,4 +1,5 @@
 using AmsRecords.Surfaces;
+using Lib.Utilities;
 using static AmsRecords.Surfaces.SurfaceMappingDtos;
 
 namespace AmsRecords.Irrigation;
@@ -93,17 +94,17 @@ public sealed record IrrigationDistributionMetrics(
     public int LowQuarterSampleCellCount => Math.Max(1, (int)Math.Ceiling(TargetCellCount * 0.25d));
 
     public double TargetAreaApplicationVolumeM3 =>
-        AreaWaterMetrics?.TargetAreaVolumeM3 ?? TotalApplicationVolumeLitres / 1_000d;
+        AreaWaterMetrics?.TargetAreaVolumeM3 ?? WaterFootprint.CubicMetresFromLitres(TotalApplicationVolumeLitres);
 
     /// <summary>Water applied to target cells whose depth is below or above the accepted range.</summary>
-    public double OutsideTargetRangeApplicationVolumeM3 => OutsideTargetApplicationVolumeLitres / 1_000d;
+    public double OutsideTargetRangeApplicationVolumeM3 => WaterFootprint.CubicMetresFromLitres(OutsideTargetApplicationVolumeLitres);
 
     /// <summary>Volume adjustment needed to move off-range target cells to the nearest accepted bound.</summary>
-    public double OutsideTargetRangeDeviationVolumeM3 => OutsideTargetDeviationVolumeLitres / 1_000d;
+    public double OutsideTargetRangeDeviationVolumeM3 => WaterFootprint.CubicMetresFromLitres(OutsideTargetDeviationVolumeLitres);
 
-    public double UnderApplicationDeficitVolumeM3 => UnderApplicationDeficitVolumeLitres / 1_000d;
+    public double UnderApplicationDeficitVolumeM3 => WaterFootprint.CubicMetresFromLitres(UnderApplicationDeficitVolumeLitres);
 
-    public double OverApplicationExcessVolumeM3 => OverApplicationExcessVolumeLitres / 1_000d;
+    public double OverApplicationExcessVolumeM3 => WaterFootprint.CubicMetresFromLitres(OverApplicationExcessVolumeLitres);
 
     /// <summary>Water represented by grid cells outside the target-area mask; null for target-cell-only analysis.</summary>
     public double? OutsideTargetAreaApplicationVolumeM3 => AreaWaterMetrics?.OutsideTargetAreaVolumeM3;

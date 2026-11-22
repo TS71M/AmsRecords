@@ -16,6 +16,10 @@ public sealed record RecordFieldApplicationDto(
     decimal? ActualCarrierVolumeLitres = null,
     FieldApplicationPlanLinkDto? PlanLink = null) : IValidatableObject
 {
+    public const int AreaDecimals = 1;
+    public const int VolumeDecimals = 3;
+    public const int ProductQuantityDecimals = 3;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (FieldPubId == Guid.Empty) yield return Error("Select a field.", nameof(FieldPubId));
@@ -24,10 +28,10 @@ public sealed record RecordFieldApplicationDto(
         if (SurfacePubIds is null || SurfacePubIds.Count is < 1 or > 1000
             || SurfacePubIds.Any(id => id == Guid.Empty) || SurfacePubIds.Distinct().Count() != SurfacePubIds.Count)
             yield return Error("Select distinct treated surfaces.", nameof(SurfacePubIds));
-        if (!Fits(ActualTreatedAreaM2, 100000000000m, 1) || ActualTreatedAreaM2 == 0)
+        if (!Fits(ActualTreatedAreaM2, 100000000000m, AreaDecimals) || ActualTreatedAreaM2 == 0)
             yield return Error("Enter a positive treated area with at most one decimal place.", nameof(ActualTreatedAreaM2));
         if (MachineryPubId == Guid.Empty) yield return Error("Select valid machinery or leave it unset.", nameof(MachineryPubId));
-        if (ActualCarrierVolumeLitres.HasValue && !Fits(ActualCarrierVolumeLitres.Value, 1000000000m, 3))
+        if (ActualCarrierVolumeLitres.HasValue && !Fits(ActualCarrierVolumeLitres.Value, 1000000000m, VolumeDecimals))
             yield return Error("Enter a supported carrier volume.", nameof(ActualCarrierVolumeLitres));
         if (PlanLink is not null && (PlanLink.PlanPubId == Guid.Empty || PlanLink.RevisionPubId == Guid.Empty || PlanLink.PassPubId == Guid.Empty))
             yield return Error("Provide a complete plan link or leave it unset.", nameof(PlanLink));
@@ -56,7 +60,7 @@ public sealed record RecordFieldApplicationDto(
                 yield return Error("Enter a rate or a measured quantity, not both.", path);
             if (rate && (!Fits(p.ActualRate!.Value, 10000000m, 3) || p.ActualRate <= 0 || !p.RateUnit.HasValue || !Enum.IsDefined(p.RateUnit.Value)))
                 yield return Error("Enter a positive rate and supported rate unit.", path + ".ActualRate");
-            if (quantity && (!Fits(p.ActualProductQuantity!.Value, 1000000000m, 3) || p.ActualProductQuantity <= 0
+            if (quantity && (!Fits(p.ActualProductQuantity!.Value, 1000000000m, ProductQuantityDecimals) || p.ActualProductQuantity <= 0
                 || !p.QuantityUnit.HasValue || !Enum.IsDefined(p.QuantityUnit.Value)))
                 yield return Error("Enter a positive quantity and supported quantity unit.", path + ".ActualProductQuantity");
             if ((!quantity && p.QuantityUnit.HasValue) || (!rate && p.RateUnit.HasValue))

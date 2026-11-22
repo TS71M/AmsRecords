@@ -1,10 +1,15 @@
 using Lib.Enums;
+using System.Text.Json.Serialization;
 
 namespace AmsRecords.Procural;
 
 public static class ProcurementWorkflowDtos
 {
-    public record ProcurementOrderStockLineDto(Guid ProductPubId, string ProductName, string UnitLabel, decimal Quantity);
+    public record ProcurementOrderStockLineDto(Guid ProductPubId, string ProductName, string UnitLabel, decimal Quantity)
+    {
+        [JsonIgnore]
+        public string DisplayUnit => ProcurementReceivingPolicy.DisplayQuantityUnit(UnitLabel) ?? string.Empty;
+    }
 
     public record ProcurementOrderStockDto(Guid FieldPubId, DateTime CalculatedAtUtc, bool IsEnabled,
         IReadOnlyList<ProcurementOrderStockLineDto> Lines);
@@ -90,7 +95,11 @@ public static class ProcurementWorkflowDtos
         decimal QuantityOutstanding,
         decimal UnitPrice,
         decimal LineTotal,
-        string Notes);
+        string Notes)
+    {
+        [JsonIgnore]
+        public string DisplayUnit => ProcurementReceivingPolicy.DisplayQuantityUnit(UnitLabel) ?? string.Empty;
+    }
 
     public record ProcurementReceiptLineInputDto(
         int OrderLineId,

@@ -6,7 +6,11 @@ namespace AmsRecords.ApplicationPlanner;
 public sealed record PlannerGrowthScheduleRequestDto(PlannerAllocationScopeDto Scope, string ExpectedCalendarToken,
     DateOnly StartDate, DateOnly EndDate, decimal NitrogenAtFullGrowthGramsPerM2,
     decimal CutoffPercent, decimal TreatedAreaM2, int IntervalDays = 14,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AdjustExisting = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AdjustExisting = false)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GrowthScheduleProgramme? ExpectedSourceProgramme { get; init; }
+}
 public sealed record PlannerGrowthScheduleEntryDto(DateOnly Date, int IsoWeek, decimal GrowthPotentialPercent,
     decimal RequestedNitrogenGramsPerM2, decimal DeliveredNitrogenGramsPerM2, decimal Rate,
     decimal ProductQuantity, bool BelowCutoff);

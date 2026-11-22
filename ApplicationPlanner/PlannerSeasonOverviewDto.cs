@@ -13,7 +13,9 @@ public sealed record PlannerSeasonOverviewDto(PlannerSeasonScopeDto Scope, bool 
     IReadOnlyList<PlannerSeasonProductOptionDto>? AvailableProducts = null,
     IReadOnlyList<PlannerSeasonAreaOptionDto>? Areas = null);
 public sealed record PlannerSeasonProductOptionDto(Guid ProductSnapshotPubId, string ProductName);
-public sealed record PlannerSeasonAreaOptionDto(Guid ZonePubId, string Name, decimal AreaM2);
+public sealed record PlannerSeasonAreaOptionDto(Guid ZonePubId, string Name, decimal AreaM2,
+    PlannerSeasonAreaGroupDto? Group = null);
+public sealed record PlannerSeasonAreaGroupDto(Guid PubId, string Name);
 public sealed record PlannerSeasonProductAreaDto(Guid ZonePubId, string Name, decimal AreaM2,
     PlannerSeasonProductDto Allocation, IReadOnlyList<Guid>? SurfacePubIds = null);
 public sealed record PlannerSeasonNutrientBudgetDto(ApplicationPlanProgrammeBalance.Result Balance, string Source);

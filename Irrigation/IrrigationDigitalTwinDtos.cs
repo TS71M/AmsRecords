@@ -202,16 +202,16 @@ public static class IrrigationDigitalTwinDtos
         public string Name { get; set; } = "";
 
         [JsonPropertyName("description"), StringLength(2000)]
-        public string Description { get; set; } = "";
+        public string? Description { get; set; } = "";
 
         [JsonPropertyName("manufacturer"), StringLength(120)]
-        public string Manufacturer { get; set; } = "";
+        public string? Manufacturer { get; set; } = "";
 
         [JsonPropertyName("controlSystem"), StringLength(160)]
-        public string ControlSystem { get; set; } = "";
+        public string? ControlSystem { get; set; } = "";
 
         [JsonPropertyName("sourceSystem"), StringLength(120)]
-        public string SourceSystem { get; set; } = "";
+        public string? SourceSystem { get; set; } = "";
 
         [JsonPropertyName("active")]
         public bool Active { get; set; } = true;
@@ -250,7 +250,7 @@ public static class IrrigationDigitalTwinDtos
         public string Name { get; set; } = "";
 
         [JsonPropertyName("hardwareAddress"), StringLength(200)]
-        public string HardwareAddress { get; set; } = "";
+        public string? HardwareAddress { get; set; } = "";
 
         [JsonPropertyName("mapX")]
         public double? MapX { get; set; }
@@ -283,7 +283,7 @@ public static class IrrigationDigitalTwinDtos
         public string Name { get; set; } = "";
 
         [JsonPropertyName("areaTypeCode"), StringLength(80)]
-        public string AreaTypeCode { get; set; } = "";
+        public string? AreaTypeCode { get; set; } = "";
 
         [JsonPropertyName("active")]
         public bool Active { get; set; } = true;

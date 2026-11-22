@@ -1,3 +1,5 @@
+using Lib.Utilities;
+
 namespace AmsRecords.Irrigation;
 
 /// <summary>
@@ -14,7 +16,7 @@ public static class IrrigationApplicationRate
 
         var radius = (double)radiusM.Value;
         var sectorAreaM2 = Math.PI * radius * radius * ((double)arcDegrees.Value / 360d);
-        var rate = 1000d * (double)flowM3H.Value / sectorAreaM2;
+        var rate = WaterFootprint.MillimetresFromVolume((double)flowM3H.Value, sectorAreaM2);
         return double.IsFinite(rate) ? rate : null;
     }
 }

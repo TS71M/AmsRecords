@@ -1,5 +1,5 @@
-using System.Globalization;
 using AmsRecords.Units;
+using Lib.Enums;
 using static AmsRecords.Weather.WeatherForecastDtos;
 
 namespace AmsRecords.Weather;
@@ -25,16 +25,16 @@ public static class WeatherMapForecast
             .Select(group =>
             {
                 var rows = group.ToList();
-                var temperature = Average(rows.Select(row => row.Temp));
-                var dew = Average(rows.Select(row => row.DewPoint));
-                var rain = rows.Select(row => row.RainMm1h.Value).Where(value => value.HasValue).Select(value => value!.Value).ToList();
-                return new WeatherMapDay(group.Key, temperature, Average(rows.Select(row => row.Rh)), dew,
+                var temperature = WeatherMeasurementSeries.Read(rows.Select(row => row.Temp), UnitTypes.Temperature);
+                var dew = WeatherMeasurementSeries.Read(rows.Select(row => row.DewPoint), UnitTypes.Temperature);
+                var rain = WeatherMeasurementSeries.Read(rows.Select(row => row.RainMm1h), UnitTypes.Rain);
+                return new WeatherMapDay(group.Key, Average(temperature), Average(WeatherMeasurementSeries.Read(rows.Select(row => row.Rh), UnitTypes.SoilPercent)), Average(dew),
                     rows.Where(row => !string.IsNullOrWhiteSpace(row.WeatherMain)).GroupBy(row => row.WeatherMain!.Trim(), StringComparer.OrdinalIgnoreCase)
                         .OrderByDescending(group => group.Count()).Select(group => group.Key).FirstOrDefault() ?? "",
-                    rows.Max(row => row.Pop.Value), rain.Count == 0 ? null : Math.Round(rain.Sum(), 1),
-                    rows.FirstOrDefault(row => !string.IsNullOrWhiteSpace(row.RainMm1h.UnitShort))?.RainMm1h.UnitShort ?? "mm",
+                    rows.Max(row => row.Pop.Value), rain.Values.Count == 0 ? null : Math.Round(rain.Values.Sum(), WeatherMeasurementSeries.RainPrecision(rain.UnitShort)),
+                    string.IsNullOrWhiteSpace(rain.UnitShort) ? "mm" : rain.UnitShort,
                     rows.FirstOrDefault(row => !string.IsNullOrWhiteSpace(row.Wind.Text))?.Wind.Text ?? "",
-                    rows.Count, ComparableTemperature(temperature), ComparableTemperature(dew));
+                    rows.Count, temperature.AverageCelsius(), dew.AverageCelsius());
             }).ToList();
 
     // Start at the next whole UTC hour. UTC keys keep repeated/skipped local DST
@@ -50,19 +50,13 @@ public static class WeatherMapForecast
             .Select(hour => new WeatherMapHour(DateTime.SpecifyKind(hour.ForecastForUtc, DateTimeKind.Utc),
                 hour.ForecastForLocal, hour.DateLocal, hour.Temp, hour.Rh, hour.DewPoint, hour.WeatherMain ?? "",
                 hour.Pop.Value, hour.RainMm1h.Value, hour.RainMm1h.UnitShort, hour.Wind.Text, 1,
-                ComparableTemperature(hour.Temp), ComparableTemperature(hour.DewPoint))).ToList();
+                WeatherMeasurementSeries.Celsius(hour.Temp), WeatherMeasurementSeries.Celsius(hour.DewPoint))).ToList();
     }
 
-    static UnitValueDto Average(IEnumerable<UnitValueDto> values)
+    static UnitValueDto Average(WeatherMeasurementSeries series)
     {
-        var available = values.Where(value => value.Value.HasValue).ToList();
-        if (available.Count == 0) return new();
-        var unit = available[0].UnitShort;
-        var average = Math.Round(available.Average(value => value.Value!.Value), 1);
-        return new(average, string.IsNullOrWhiteSpace(unit) ? average.ToString("0.#", CultureInfo.CurrentCulture)
-            : $"{average.ToString("0.#", CultureInfo.CurrentCulture)} {unit}", unit);
+        if (series.Values.Count == 0) return new();
+        var average = Math.Round(series.Values.Average(), 1);
+        return new(average, series.Format(average), series.UnitShort);
     }
-
-    static decimal? ComparableTemperature(UnitValueDto value)
-        => value.UnitShort.Contains("F", StringComparison.OrdinalIgnoreCase) ? (value.Value - 32m) * 5m / 9m : value.Value;
 }

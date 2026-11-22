@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using Lib.Constants;
+using Lib.Planning;
+using AmsRecords.Procural;
 using static AmsRecords.AppImages.AppImageDtos;
 
 namespace AmsRecords.Products;
@@ -19,16 +21,34 @@ public static class ProductsDtos
     public sealed record ProductCataloguePageDto(IReadOnlyList<ProductCatalogueIdentityDto> Products, bool HasMore, int? NextOffset);
     public sealed record ProductImportCompletionRequest(ProductWebsiteImportPreviewDto Preview, string? OriginalImageBase64 = null,
         IReadOnlyList<string>? ReviewedNitrogenForms = null);
-    public sealed record ProductImportCompletionDto(IReadOnlyList<string> Warnings);
+    public sealed record ProductImportCompletionDto(IReadOnlyList<string> Warnings)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool RetryableFailures { get; init; }
+    }
     public sealed record ProductListImportItemDto(Guid Id, ProductWebsiteImportPreviewDto Preview,
         IReadOnlyList<int> SourceRows, string? SourceUnit, Guid? CreatedProductPubId = null, string? CreatedName = null,
         Guid? SuggestedAccountPubId = null);
+    public sealed record ProductListRecoveryScopeDto(Guid IbuPubId, Guid? OriginFieldPubId, Guid? CatalogueFieldPubId,
+        string SourceImageSha256);
     public sealed record ProductListImportPreviewDto(Guid IbuPubId, string IbuName,
         IReadOnlyList<ProductListImportItemDto> Items, ProductImageImportPreviewDto SourcePhoto,
         string SourceImageSha256, IReadOnlyList<string> Notes, Guid? AssignmentFieldPubId = null,
         IReadOnlyList<Guid>? AllowedFieldPubIds = null)
     {
         public static readonly TimeSpan ReviewLifetime = TimeSpan.FromHours(24);
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? RecoveryInstruction { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ProductListRecoveryScopeDto? RecoveryScope { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? ColumnsContinuationId { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? ColumnsOriginFieldPubId { get; init; }
     }
     #region Products
 
@@ -48,7 +68,8 @@ public static class ProductsDtos
         [property: JsonPropertyName("packSize")] string PackSize,
         [property: JsonPropertyName("pricePerUnit")] string PricePerUnit,
         [property: JsonPropertyName("image")] string? Image,
-        [property: JsonPropertyName("ownerName")] string OwnerName = ""
+        [property: JsonPropertyName("ownerName")] string OwnerName = "",
+        [property: JsonPropertyName("packUnitLabel")] string? PackUnitLabel = null
     );
 
     public sealed record ProductFormDto(
@@ -178,10 +199,16 @@ public static class ProductsDtos
         [property: JsonPropertyName("productActive")] bool ProductActive = true,
         [property: JsonPropertyName("productFieldPubId")] Guid? ProductFieldPubId = null,
         IReadOnlyList<Guid>? ProductAllowedFieldPubIds = null,
-        Guid? SupplierFieldPubId = null
+        Guid? SupplierFieldPubId = null,
+        string? TermsUnitLabelSnapshot = null,
+        string? CurrentPackUnitLabel = null
     )
     {
-        public bool SupportsOrdering(Guid fieldPubId) => CanOrder && AvailableFor(fieldPubId);
+        [JsonIgnore]
+        public bool TermsNeedUnitReview => TermsUnitLabelSnapshot is not null && CurrentPackUnitLabel is not null
+            && !ProcurementReceivingPolicy.SameQuantityUnit(TermsUnitLabelSnapshot, CurrentPackUnitLabel);
+
+        public bool SupportsOrdering(Guid fieldPubId) => CanOrder && !TermsNeedUnitReview && AvailableFor(fieldPubId);
         public bool SupportsEnquiries(Guid fieldPubId) => CanRequestPrice && AvailableFor(fieldPubId);
         bool AvailableFor(Guid fieldPubId) => IsActive && ProductActive
             && (!SupplierFieldPubId.HasValue || SupplierFieldPubId == fieldPubId)
@@ -204,7 +231,8 @@ public static class ProductsDtos
         [property: JsonPropertyName("canRequestPrice")] bool CanRequestPrice,
         [property: JsonPropertyName("canOrder")] bool CanOrder,
         [property: JsonPropertyName("isActive")] bool IsActive,
-        [property: JsonPropertyName("notes")][param: MaxLength(500)] string? Notes
+        [property: JsonPropertyName("notes")][param: MaxLength(500)] string? Notes,
+        [param: MaxLength(20)] string? TermsUnitLabel = null
     );
 
     public record ProductSupplierUpdateDto(
@@ -223,7 +251,8 @@ public static class ProductsDtos
         [property: JsonPropertyName("canRequestPrice")] bool CanRequestPrice,
         [property: JsonPropertyName("canOrder")] bool CanOrder,
         [property: JsonPropertyName("isActive")] bool IsActive,
-        [property: JsonPropertyName("notes")][param: MaxLength(500)] string? Notes
+        [property: JsonPropertyName("notes")][param: MaxLength(500)] string? Notes,
+        [param: MaxLength(20)] string? TermsUnitLabel = null
     );
 
     #endregion
@@ -260,7 +289,8 @@ public static class ProductsDtos
     public sealed record ProductNitrogenFormSaveDto(Guid ProductPubId,
         [param: Required, MaxLength(24)] string FormCode,
         [param: Required] decimal? Amount, bool IsMinimum = false,
-        [param: MaxLength(24)] string? OriginalFormCode = null);
+        [param: MaxLength(24)] string? OriginalFormCode = null,
+        [param: MaxLength(40)] string? EntryUnit = null);
 
     public record ProductNutrientCreateDto(
         [property: JsonPropertyName("productPubId")] Guid ProductPubId,
@@ -393,7 +423,22 @@ public static class ProductsDtos
     public sealed record ProductResearchRequestDto(Guid IbuPubId, [Required, MaxLength(250)] string Name);
 
     public sealed record ProductSourceRateDto(string? SiteOrTarget, decimal? Minimum, decimal? Maximum, string Unit,
-        string? SourceLocation);
+        string? SourceLocation, Guid? NumeratorUnitPubId = null, Guid? SurfaceUnitPubId = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ConvertedAmount = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConvertedUnit = null)
+    {
+        [JsonIgnore]
+        public decimal? ExactAmount => Minimum is decimal minimum && minimum > 0 && minimum == Maximum
+            && (ConvertedAmount ?? minimum) is > 0 and var amount && ProductCatalogueRate.IsSupported(amount)
+            && NumeratorUnitPubId.GetValueOrDefault() != Guid.Empty && SurfaceUnitPubId.GetValueOrDefault() != Guid.Empty
+            ? amount : null;
+
+        [JsonIgnore]
+        public string EntryUnit => ConvertedUnit ?? Unit;
+
+        public bool KeepsOtherRate(decimal otherRate, Guid numerator, Guid surface)
+            => otherRate == 0 || (NumeratorUnitPubId == numerator && SurfaceUnitPubId == surface);
+    }
 
     public record ProductWebsiteImportPreviewDto(
         [property: JsonPropertyName("websiteUrl")] string WebsiteUrl,

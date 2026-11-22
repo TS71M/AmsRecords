@@ -90,7 +90,12 @@ public static class FieldDiagnosticDtos
         [property: JsonPropertyName("correctedRiskKey")] string CorrectedRiskKey,
         [property: JsonPropertyName("correctedDiagnosisTitle")] string? CorrectedDiagnosisTitle,
         [property: JsonPropertyName("correctionNote")] string? CorrectionNote
-    );
+    )
+    {
+        [JsonPropertyName("reviewSourceVersion")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ReviewSourceVersion { get; init; }
+    }
 
     public sealed record FieldDiagnosticRerunRequestDto(
         [property: JsonPropertyName("diagnosticRequestPubId")] Guid DiagnosticRequestPubId
@@ -249,6 +254,11 @@ public static class FieldDiagnosticDtos
     {
         [JsonPropertyName("translationPending")]
         public bool TranslationPending { get; init; }
+        [JsonPropertyName("canConfirmReview")]
+        public bool CanConfirmReview { get; init; }
+        [JsonPropertyName("reviewSourceVersion")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ReviewSourceVersion { get; init; }
     }
 
     public sealed record FieldDiagnosticHistoryDto(

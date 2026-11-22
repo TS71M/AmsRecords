@@ -57,7 +57,7 @@ public static class LabImportReview
                 sample.MatchedSurfacePubId is { } surface && surface != Guid.Empty
                     && !(source?.ExistingTests.Any(saved => saved.SurfacePubId == surface && saved.Date.Date == preview.SoilTestDateUtc?.Date) ?? false),
                 [.. sample.Results.Select(r => new SoilTestDocumentImportCreateResultInputDto(r.AnalytePubId, r.Value,
-                    r.UnitPubId, r.DetectedLabel, r.TextValue))], sample.SampleNotes))]) { OriginalDocumentPubId = source?.PubId };
+                    r.UnitPubId, r.DetectedLabel, r.TextValue, r.ReportedUnit, r.ReportedReading))], sample.SampleNotes))]) { OriginalDocumentPubId = source?.PubId };
     }
 
     public static WaterTestDocumentImportCreateDto ToReviewInput(this WaterTestDocumentImportPreviewDto preview,

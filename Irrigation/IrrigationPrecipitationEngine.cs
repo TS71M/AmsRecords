@@ -1,4 +1,5 @@
 using Lib.Constants;
+using Lib.Utilities;
 using static AmsRecords.Irrigation.SprinklerPerformanceDtos;
 
 namespace AmsRecords.Irrigation;
@@ -371,7 +372,7 @@ public sealed class IrrigationPrecipitationEngine
         var positionY = head.MapY!.Value;
         var arcDegrees = (double)(head.ArcDegrees ?? 360m);
         var orientationDegrees = (double)(head.OrientationDegrees ?? 0m);
-        var dischargedVolumeM3 = flowM3H * input.RuntimeSeconds / 3600d;
+        var dischargedVolumeM3 = WaterFootprint.CubicMetresFromFlowSeconds(flowM3H, input.RuntimeSeconds);
         if (!double.IsFinite(dischargedVolumeM3))
             throw new ArgumentException($"Head '{head.Name}' discharged volume exceeds the supported numeric range.");
 
@@ -425,7 +426,7 @@ public sealed class IrrigationPrecipitationEngine
             contributions.Add(new CellContribution(
                 cellWeight.Row,
                 cellWeight.Column,
-                cellVolumeM3 * 1000d / cellAreaM2));
+                WaterFootprint.MillimetresFromVolume(cellVolumeM3, cellAreaM2)));
             appliedVolume.Add(cellVolumeM3);
         }
 

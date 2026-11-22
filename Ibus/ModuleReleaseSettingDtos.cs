@@ -36,7 +36,10 @@ public static class ModuleReleaseSettingDtos
         [property: JsonPropertyName("ibuPubId")] Guid IbuPubId,
         [property: JsonPropertyName("ibuName")] string IbuName,
         [property: JsonPropertyName("isGranted")] bool IsGranted,
-        [property: JsonPropertyName("expiresAtUtc")] DateTime? ExpiresAtUtc);
+        [property: JsonPropertyName("expiresAtUtc")] DateTime? ExpiresAtUtc)
+    {
+        [JsonPropertyName("town")] public string? Town { get; init; }
+    }
 
     public sealed record ModulePilotAccessDto(
         [property: JsonPropertyName("moduleKey")] string ModuleKey,

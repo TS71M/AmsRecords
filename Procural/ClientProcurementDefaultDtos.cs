@@ -10,7 +10,12 @@ public static class ClientProcurementDefaultDtos
         public string Status => Expired ? "Proposal expired" : DecidedAtUtc is null ? "Awaiting client approval" :
             !Approved ? "Declined" : FutureActive ? "Approved, including future fields" : "Approved";
     }
-    public sealed record HubPage(IReadOnlyList<Client> Clients, IReadOnlyList<Proposal> Proposals, bool HubActive);
+    public sealed record ProposalPage(IReadOnlyList<Proposal> Proposals, int Number, bool HasMore);
+    public sealed record HubPage(IReadOnlyList<Client> Clients, IReadOnlyList<Proposal> Proposals, bool HubActive)
+    {
+        public int ProposalPageNumber { get; init; } = 1;
+        public bool HasMoreProposals { get; init; }
+    }
     public sealed record Impact(Guid PubId, string Name, bool HasOverride);
     public sealed record Review(Proposal Proposal, IReadOnlyList<Impact> Fields, bool FutureAllowed,
         string? Token, string? Problem, string? ReplacedFutureHub);

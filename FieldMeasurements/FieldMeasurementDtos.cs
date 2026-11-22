@@ -45,7 +45,11 @@ public static class FieldMeasurementDtos
         // Accepted only with explicit provenance: 0 unknown, 1 confirmed, 2 estimated.
         // Omitted provenance preserves compatibility without trusting old automatic timestamps.
         [property: JsonPropertyName("previousCutAtUtc")] DateTime? PreviousCutAtUtc = null,
-        [property: JsonPropertyName("cutIntervalSource")] int? CutIntervalSource = null);
+        [property: JsonPropertyName("cutIntervalSource")] int? CutIntervalSource = null)
+    {
+        [JsonPropertyName("expectedVersion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ExpectedVersion { get; init; }
+    }
 
     public sealed record ClippingVolumeDto(
         [property: JsonPropertyName("pubId")] Guid PubId,
@@ -65,7 +69,17 @@ public static class FieldMeasurementDtos
         [property: JsonPropertyName("intervalStatus")] string IntervalStatus = "Unknown",
         [property: JsonPropertyName("suggestedIntervalHours")] decimal? SuggestedIntervalHours = null,
         [property: JsonPropertyName("recordingGapHours")] decimal? RecordingGapHours = null,
-        [property: JsonPropertyName("estimatedDailyRate")] decimal? EstimatedDailyRate = null);
+        [property: JsonPropertyName("estimatedDailyRate")] decimal? EstimatedDailyRate = null)
+    {
+        [JsonPropertyName("fieldPubId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? FieldPubId { get; init; }
+        [JsonPropertyName("unitPubId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? UnitPubId { get; init; }
+        [JsonPropertyName("unit"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Unit { get; init; }
+        [JsonPropertyName("version"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Version { get; init; }
+    }
 
     public sealed record ClippingVolumeTimelineDto(
         [property: JsonPropertyName("fieldPubId")] Guid FieldPubId,
@@ -91,7 +105,11 @@ public static class FieldMeasurementDtos
         [property: JsonPropertyName("surfacePubId")] Guid SurfacePubId,
         [property: JsonPropertyName("measuredAtUtc")] DateTime MeasuredAtUtc,
         [property: JsonPropertyName("speed")] decimal Speed,
-        [property: JsonPropertyName("inputUnitPubId")] Guid? InputUnitPubId = null);
+        [property: JsonPropertyName("inputUnitPubId")] Guid? InputUnitPubId = null)
+    {
+        [JsonPropertyName("expectedVersion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ExpectedVersion { get; init; }
+    }
 
     public sealed record GreenSpeedDto(
         [property: JsonPropertyName("pubId")] Guid PubId,
@@ -101,7 +119,19 @@ public static class FieldMeasurementDtos
         [property: JsonPropertyName("holePubId")] Guid HolePubId,
         [property: JsonPropertyName("surfaceName")] string SurfaceName,
         [property: JsonPropertyName("measuredAtUtc")] DateTime MeasuredAtUtc,
-        [property: JsonPropertyName("speed")] decimal Speed);
+        [property: JsonPropertyName("speed")] decimal Speed)
+    {
+        [JsonPropertyName("version"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Version { get; init; }
+        [JsonPropertyName("fieldPubId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? FieldPubId { get; init; }
+        [JsonPropertyName("unitPubId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? UnitPubId { get; init; }
+        [JsonPropertyName("unit"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Unit { get; init; }
+        [JsonPropertyName("reviewLocation"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ReviewLocation { get; init; }
+    }
 
     public sealed record GreenSpeedTimelineDto(
         [property: JsonPropertyName("fieldPubId")] Guid FieldPubId,
@@ -118,14 +148,28 @@ public static class FieldMeasurementDtos
         [property: JsonPropertyName("measuredOn")] DateTime MeasuredOn,
         [property: JsonPropertyName("height")] decimal Height,
         [property: JsonPropertyName("inputUnitPubId")] Guid? InputUnitPubId = null,
-        [property: JsonPropertyName("utcOffsetMinutes")] int? UtcOffsetMinutes = null);
+        [property: JsonPropertyName("utcOffsetMinutes")] int? UtcOffsetMinutes = null)
+    {
+        [JsonPropertyName("expectedVersion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ExpectedVersion { get; init; }
+    }
 
     public sealed record CuttingHeightDto(
         [property: JsonPropertyName("pubId")] Guid PubId,
         [property: JsonPropertyName("areaPubId")] Guid AreaPubId,
         [property: JsonPropertyName("areaName")] string AreaName,
         [property: JsonPropertyName("measuredOn")] DateTime MeasuredOn,
-        [property: JsonPropertyName("height")] decimal Height);
+        [property: JsonPropertyName("height")] decimal Height)
+    {
+        [JsonPropertyName("version"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Version { get; init; }
+        [JsonPropertyName("fieldPubId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? FieldPubId { get; init; }
+        [JsonPropertyName("unitPubId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? UnitPubId { get; init; }
+        [JsonPropertyName("unit"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Unit { get; init; }
+    }
 
     public sealed record CuttingHeightTimelineDto(
         [property: JsonPropertyName("fieldPubId")] Guid FieldPubId,

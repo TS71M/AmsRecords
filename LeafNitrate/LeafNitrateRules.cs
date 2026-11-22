@@ -1,3 +1,5 @@
+using Lib.Utilities;
+using CatalogUnit = Lib.Enums.Units;
 using static AmsRecords.LeafNitrate.LeafNitrateDtos;
 
 namespace AmsRecords.LeafNitrate;
@@ -51,6 +53,21 @@ public static class LeafNitrateRules
             && IsSupportedBasis(readings[0].RawBasis) && IsSupportedUnit(readings[0].RawUnit)
             && readings.All(r => r.RawBasis == readings[0].RawBasis && r.RawUnit == readings[0].RawUnit);
 
+    public static LeafNitrateMeasurementCreateDto? PrepareRawCorrection(
+        LeafNitrateMeasurementDto measurement, IReadOnlyList<decimal> values, string? notes)
+    {
+        if (!CanReviewRawCorrection(measurement) || string.IsNullOrWhiteSpace(measurement.Version)
+            || values.Count != measurement.Readings.Count || notes?.Length > 1000
+            || values.Any(value => !IsWithinMeterRange(value, measurement.Readings[0].RawBasis))) return null;
+        return new(measurement.PubId, measurement.FieldPubId, measurement.AreaPubId, measurement.SurfacePubId,
+            measurement.SampledAtUtc, measurement.Source, measurement.DeviceModel, measurement.SampleMethod,
+            measurement.SampleCondition, measurement.RecentlyIrrigated, measurement.RecentlyRained, measurement.DewRemoved,
+            measurement.CalibrationAtUtc, measurement.CalibrationLowPpmNo3, measurement.CalibrationHighPpmNo3,
+            measurement.SampleTemperatureC, notes, measurement.Readings.OrderBy(reading => reading.Sequence).Select((reading, index) =>
+                new LeafNitrateReadingInputDto(values[index], reading.RawBasis, reading.RawUnit, reading.Stabilized,
+                    reading.Rejected, reading.RejectionReason)).ToArray()) { ExpectedVersion = measurement.Version };
+    }
+
     public const decimal No3ToNo3NFactor = 14m / 62m;
     public const decimal MinimumNo3Ppm = 6m;
     public const decimal MaximumNo3Ppm = 9900m;
@@ -59,6 +76,32 @@ public static class LeafNitrateRules
     public const decimal MeterUncertaintyPercent = 10m;
     public const decimal MinimumOperatingTemperatureC = 5m;
     public const decimal MaximumOperatingTemperatureC = 40m;
+    public const int SampleTemperaturePrecision = 2;
+
+    public static CatalogUnit TemperatureDisplayUnit(CatalogUnit? unit)
+        => AgronomyConverterCatalog.TemperatureScales.FirstOrDefault(scale => scale.Id == unit)?.Id ?? CatalogUnit.celsius;
+
+    public static decimal? TemperatureForDisplay(decimal? celsius, CatalogUnit unit)
+        => celsius is decimal value ? decimal.Round(AgronomyUnitCatalog.Convert(value, CatalogUnit.celsius, unit), 12) : null;
+
+    public static string FormatTemperature(decimal? celsius, CatalogUnit unit)
+        => TemperatureForDisplay(celsius, unit) is decimal value
+            ? $"{value:0.##} {AgronomyUnitCatalog.Get(unit).DisplaySymbol}"
+            : "—";
+
+    public static string FormatOperatingTemperatureRange(CatalogUnit unit)
+        => $"{TemperatureForDisplay(MinimumOperatingTemperatureC, unit):0.##}–{FormatTemperature(MaximumOperatingTemperatureC, unit)}";
+
+    public static bool IsOutsideOperatingTemperature(decimal? celsius)
+        // Suppress decimal residuals at the endpoints from the catalogue's repeating conversion factors.
+        => celsius is decimal value && decimal.Round(value, 12) is < MinimumOperatingTemperatureC or > MaximumOperatingTemperatureC;
+
+    public static bool IsOutsideSampleTemperature(decimal? celsius)
+        => celsius is decimal value && decimal.Round(value, 12) is < -20m or > 80m;
+
+    public static decimal? StoredTemperature(decimal? celsius)
+        => celsius is decimal value ? decimal.Round(value, SampleTemperaturePrecision, MidpointRounding.AwayFromZero) : null;
+
     public const decimal DefaultCalibrationLowPpmNo3 = 150m;
     public const decimal DefaultCalibrationHighPpmNo3 = 2000m;
     public const int CalibrationMeasurementInterval = 30;

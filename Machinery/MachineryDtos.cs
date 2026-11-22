@@ -124,13 +124,13 @@ public static class MachineryDtos
         public string CategoryName { get; set; } = "";
 
         [JsonPropertyName("manufacturerName"), StringLength(120)]
-        public string ManufacturerName { get; set; } = "";
+        public string? ManufacturerName { get; set; } = "";
 
         [JsonPropertyName("modelName"), StringLength(250)]
-        public string ModelName { get; set; } = "";
+        public string? ModelName { get; set; } = "";
 
         [JsonPropertyName("modelNumber"), StringLength(250)]
-        public string ModelNumber { get; set; } = "";
+        public string? ModelNumber { get; set; } = "";
 
         [JsonPropertyName("registrationNumber"), StringLength(120)]
         public string? RegistrationNumber { get; set; }
@@ -190,6 +190,6 @@ public static class MachineryDtos
         public DateOnly? CalibrationDueOn { get; set; }
 
         [JsonPropertyName("notes"), StringLength(2000)]
-        public string Notes { get; set; } = "";
+        public string? Notes { get; set; } = "";
     }
 }

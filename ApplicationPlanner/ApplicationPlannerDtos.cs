@@ -592,7 +592,8 @@ public static class ApplicationPlannerDtos
         [property: JsonPropertyName("budgetTotal")] decimal BudgetTotal,
         [property: JsonPropertyName("strategySummary")][param: MaxLength(4000)] string StrategySummary,
         [property: JsonPropertyName("planName")][param: MaxLength(120)] string? PlanName = null,
-        [property: JsonPropertyName("planPurpose")][param: MaxLength(1000)] string? PlanPurpose = null);
+        [property: JsonPropertyName("planPurpose")][param: MaxLength(1000)] string? PlanPurpose = null,
+        Guid? CopyLinkedAreasFromPlanPubId = null);
 
     public sealed record SaveAnnualProductPlanLinesDto(
         [property: JsonPropertyName("annualPlanPubId")] Guid AnnualPlanPubId,
@@ -697,7 +698,14 @@ public static class ApplicationPlannerDtos
         [property: JsonPropertyName("targetZonePubId")] Guid TargetZonePubId,
         [property: JsonPropertyName("includeValues")] bool IncludeValues,
         [property: JsonPropertyName("overwriteExisting")] bool OverwriteExisting,
-        bool PreviewOnly = false, string? ExpectedCopyToken = null);
+        bool PreviewOnly = false, string? ExpectedCopyToken = null,
+        Guid? RevisionPubId = null, IReadOnlyList<Guid>? TargetZonePubIds = null);
+
+    public sealed record PlannerAreaCopyConflict(string ProductName, int Week);
+    public sealed record PlannerAreaCopyQuantity(decimal Quantity, FertilizerProductQuantityUnit Unit);
+    public sealed record PlannerAreaCopyDestination(Guid ZonePubId, string Name, decimal AreaM2,
+        int ProductsAdded, int ApplicationsAdded, int ApplicationsSkipped,
+        IReadOnlyList<PlannerAreaCopyConflict> Conflicts, IReadOnlyList<PlannerAreaCopyQuantity> Quantities);
 
     public sealed record ShiftApplicationPlanCalendarDto(
         [property: JsonPropertyName("annualPlanPubId")] Guid AnnualPlanPubId,
@@ -716,7 +724,8 @@ public static class ApplicationPlannerDtos
         [property: JsonPropertyName("deletedCount")] int DeletedCount,
         [property: JsonPropertyName("skippedCount")] int SkippedCount,
         [property: JsonPropertyName("conflictWeeks")] IReadOnlyList<int> ConflictWeeks,
-        string? CopyToken = null, string? BeforeEditToken = null, ApplicationPlanCalendarDto? PreviewCalendar = null);
+        string? CopyToken = null, string? BeforeEditToken = null, ApplicationPlanCalendarDto? PreviewCalendar = null,
+        IReadOnlyList<PlannerAreaCopyDestination>? Destinations = null);
 
     public sealed record CreateApplicationPlanDraftRevisionDto(
         [property: JsonPropertyName("annualPlanPubId")] Guid AnnualPlanPubId,
@@ -788,7 +797,9 @@ public static class ApplicationPlannerDtos
         string ScheduleStatus, int ExecutionCount, DateOnly? LastExecutedDate,
         DateOnly? TargetDate, string MappingStatus, Guid? PassPubId = null, string? PassName = null,
         decimal? TargetRate = null, decimal? RequestedQuantity = null, decimal? ScheduledQuantity = null,
-        string? QuantityUnit = null, decimal? TargetAreaM2 = null, decimal? AreaAdjustedQuantity = null);
+        string? QuantityUnit = null, decimal? TargetAreaM2 = null, decimal? AreaAdjustedQuantity = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FertilizerApplicationRateUnit? OriginalRateUnit = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FertilizerApplicationRateUnit? TargetRateUnit = null);
 
     public sealed record UpdateApplicationPlanItemScheduleDto(
         [property: JsonPropertyName("annualPlanPubId")] Guid AnnualPlanPubId,

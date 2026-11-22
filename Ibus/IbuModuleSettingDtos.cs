@@ -16,7 +16,14 @@ public static class IbuModuleSettingDtos
         [property: JsonPropertyName("modules")] List<IbuModulePreferenceDto> Modules);
 
     public sealed record SaveIbuModulePreferenceDto(
-        [property: JsonPropertyName("isEnabled")] bool IsEnabled);
+        [property: JsonPropertyName("isEnabled")] bool IsEnabled)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? ExpectedIbuPubId { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? ExpectedIsEnabled { get; init; }
+    }
 
     public sealed record IbuModuleFieldItemDto(
         [property: JsonPropertyName("fieldPubId")] Guid FieldPubId,

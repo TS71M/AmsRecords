@@ -4,6 +4,7 @@ namespace AmsRecords.OpenAI;
 public static class OpenAiModelPolicy
 {
     public const string Sol = "gpt-6.1-sol";
+    public const string Sol62 = "gpt-6.2-sol";
     public const string Terra = "gpt-6.1-terra";
     public const string Luna = "gpt-6-luna";
 
@@ -34,6 +35,5 @@ public static class OpenAiModelPolicy
     }
 
     public static bool IsCurrentSol(string model)
-        => model.Equals(Sol, StringComparison.OrdinalIgnoreCase)
-            || model.StartsWith(Sol + "-", StringComparison.OrdinalIgnoreCase);
+        => IsFamily(model, Sol) || IsFamily(model, Sol62);
 }

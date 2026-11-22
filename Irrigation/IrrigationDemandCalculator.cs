@@ -1,3 +1,5 @@
+using Lib.Utilities;
+using Unit = Lib.Enums.Units;
 using static AmsRecords.Irrigation.IrrigationDemandDtos;
 
 namespace AmsRecords.Irrigation;
@@ -69,8 +71,8 @@ public static class IrrigationDemandCalculator
         bool? depletionTriggerReached = null;
         if (HasRootZoneCapacity(input))
         {
-            totalAvailableWater = input.AvailableWaterCapacityMmPerMetre!.Value *
-                                  input.RootZoneDepthMm!.Value / 1_000m;
+            var rootZoneMetres = AgronomyUnitCatalog.Convert(input.RootZoneDepthMm!.Value, Unit.mm, Unit.m);
+            totalAvailableWater = input.AvailableWaterCapacityMmPerMetre!.Value * rootZoneMetres;
             allowableDepletion = totalAvailableWater.Value * input.AllowableDepletionFraction!.Value;
             components.Add(Component(
                 "total_available_water",

@@ -1,3 +1,5 @@
+using Lib.Utilities;
+
 namespace AmsRecords.Irrigation;
 
 /// <summary>
@@ -472,7 +474,7 @@ public sealed class IrrigationAreaGridMask
             if (!double.IsFinite(depthMm) || depthMm < 0d)
                 throw new ArgumentOutOfRangeException(nameof(appliedDepthMm), "Applied depth must be finite and non-negative.");
 
-            var volumeM3 = depthMm / 1_000d * Grid.CellAreaM2;
+            var volumeM3 = WaterFootprint.CubicMetresFromDepth(depthMm, Grid.CellAreaM2);
             if (_cells[index])
                 targetAreaVolumeM3 += volumeM3;
             else
@@ -506,7 +508,7 @@ public sealed class IrrigationAreaGridMask
             if (!double.IsFinite(depthMm) || depthMm < 0d)
                 throw new ArgumentOutOfRangeException(nameof(simulation), "Applied depth must be finite and non-negative.");
 
-            var volumeM3 = depthMm / 1_000d * Grid.CellAreaM2;
+            var volumeM3 = WaterFootprint.CubicMetresFromDepth(depthMm, Grid.CellAreaM2);
             if (IsWithinTarget(row, column))
                 targetAreaVolumeM3 += volumeM3;
             else

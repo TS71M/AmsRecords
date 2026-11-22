@@ -54,5 +54,8 @@ public static class RemoteDeviceDtos
         bool CanView,
         bool CanControl,
         bool CanClipboard,
-        bool CanUnattended);
+        bool CanUnattended)
+    {
+        public bool HasUnattendedAccess() => AccessMode == DeviceAccessMode.UnattendedAllowed && CanUnattended;
+    }
 }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Lib.Enums;
+using Lib.Planning;
 
 namespace AmsRecords.ApplicationPlanner;
 
@@ -59,7 +60,8 @@ public sealed record ApplicationPassMachineAssessmentInput(
     ApplicationPassMachineProfileInput? Profile,
     decimal? CapacityAmount = null,
     string CapacityUnit = "",
-    MachineryApplicationCapability ApplicationCapability = MachineryApplicationCapability.None);
+    MachineryApplicationCapability ApplicationCapability = MachineryApplicationCapability.None,
+    string? CapacityUnitType = null);
 
 public sealed record ApplicationPassMachineProfileInput(
     DateOnly? EffectiveFrom,
@@ -179,11 +181,13 @@ public static class ApplicationPassAssessmentPolicy
         if (!AppliesOn(profile.EffectiveFrom, profile.EffectiveTo, input.PlannedDate))
             add("machine.profile.date", ApplicationPassConstraintSeverity.Blocker,
                 "The reviewed machinery profile is not effective on the planned date.", machine.Name, profile.Source);
-        var granularOnly = machine.ApplicationCapability.HasFlag(MachineryApplicationCapability.GranularApplicator)
-            && !machine.ApplicationCapability.HasFlag(MachineryApplicationCapability.LiquidSprayer);
-        if (granularOnly)
+        var granularPass = machine.ApplicationCapability.HasFlag(MachineryApplicationCapability.GranularApplicator)
+            && (!machine.ApplicationCapability.HasFlag(MachineryApplicationCapability.LiquidSprayer)
+                || input.CarrierVolumeLitresPerHa == 0);
+        if (granularPass)
         {
-            if (!machine.CapacityAmount.HasValue || machine.CapacityAmount <= 0 || !IsMassUnit(machine.CapacityUnit))
+            if (ApplicationMachineryCalculator.NormalizeCapacity(machine.CapacityAmount, machine.CapacityUnit,
+                liquid: false, machine.CapacityUnitType) is null)
                 add("machine.capacity.unknown", ApplicationPassConstraintSeverity.Blocker,
                     "A positive hopper capacity in a mass unit is required for granular load planning.", machine.Name, profile.Source);
         }
@@ -192,11 +196,11 @@ public static class ApplicationPassAssessmentPolicy
                 "A positive liquid tank capacity is required for load planning.", machine.Name, profile.Source);
 
         var minimum = profile.MinimumOperatingVolumeLitres;
-        if (!granularOnly && minimum.HasValue && machine.CapacityLitres.HasValue && minimum > machine.CapacityLitres)
+        if (!granularPass && minimum.HasValue && machine.CapacityLitres.HasValue && minimum > machine.CapacityLitres)
             add("machine.minimum.exceeds-capacity", ApplicationPassConstraintSeverity.Blocker,
                 "The reviewed minimum operating volume exceeds the machine capacity.", machine.Name, profile.Source);
-        var totalCarrier = input.CarrierVolumeLitresPerHa * input.TreatedAreaM2 / 10_000m;
-        if (!granularOnly && minimum.HasValue && totalCarrier > 0 && totalCarrier < minimum)
+        var totalCarrier = ApplicationCarrierRate.ToVolume(input.CarrierVolumeLitresPerHa, input.TreatedAreaM2);
+        if (!granularPass && minimum.HasValue && totalCarrier > 0 && totalCarrier < minimum)
             add("machine.minimum.not-met", ApplicationPassConstraintSeverity.Blocker,
                 "The planned carrier volume is below the reviewed minimum operating volume.", machine.Name, profile.Source);
 
@@ -302,9 +306,6 @@ public static class ApplicationPassAssessmentPolicy
 
     static bool SameUnit(string left, string right)
         => NormalizeUnit(left) == NormalizeUnit(right) && NormalizeUnit(left).Length > 0;
-
-    static bool IsMassUnit(string? value)
-        => (value ?? string.Empty).Trim().ToLowerInvariant() is "kg" or "kilogram" or "kilograms";
 
     static string NormalizeUnit(string? value)
     {

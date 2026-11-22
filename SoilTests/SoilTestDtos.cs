@@ -195,7 +195,9 @@ public static class SoilTestDtos
         [property: JsonPropertyName("unitPubId")] Guid? UnitPubId,
         [property: JsonPropertyName("unitShort")] string? UnitShort,
         [property: JsonPropertyName("confidence")] decimal Confidence,
-        [property: JsonPropertyName("textValue")] string? TextValue = null
+        [property: JsonPropertyName("textValue")] string? TextValue = null,
+        [property: JsonPropertyName("reportedUnit")] string? ReportedUnit = null,
+        [property: JsonPropertyName("reportedReading")] string? ReportedReading = null
     );
 
     public sealed record SoilTestDocumentImportCreateDto(
@@ -224,7 +226,9 @@ public static class SoilTestDtos
         [property: JsonPropertyName("value")] decimal? Value,
         [property: JsonPropertyName("unitPubId")] Guid? UnitPubId,
         [property: JsonPropertyName("detectedLabel")] string? DetectedLabel,
-        [property: JsonPropertyName("textValue")] string? TextValue = null
+        [property: JsonPropertyName("textValue")] string? TextValue = null,
+        [property: JsonPropertyName("reportedUnit")] string? ReportedUnit = null,
+        [property: JsonPropertyName("reportedReading")] string? ReportedReading = null
     );
 
     public sealed record SoilTestDocumentImportCreateResultDto(

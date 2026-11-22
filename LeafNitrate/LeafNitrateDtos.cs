@@ -54,7 +54,12 @@ public static class LeafNitrateDtos
         [property: JsonPropertyName("calibrationHighPpmNo3")] decimal? CalibrationHighPpmNo3,
         [property: JsonPropertyName("sampleTemperatureC")] decimal? SampleTemperatureC,
         [property: JsonPropertyName("notes")] string? Notes,
-        [property: JsonPropertyName("readings")] IReadOnlyList<LeafNitrateReadingInputDto> Readings);
+        [property: JsonPropertyName("readings")] IReadOnlyList<LeafNitrateReadingInputDto> Readings)
+    {
+        [JsonPropertyName("expectedVersion")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ExpectedVersion { get; init; }
+    }
 
     public sealed record LeafNitrateReadingDto(
         [property: JsonPropertyName("pubId")] Guid PubId,
@@ -96,7 +101,12 @@ public static class LeafNitrateDtos
         [property: JsonPropertyName("maximumNo3NPpm")] decimal? MaximumNo3NPpm,
         [property: JsonPropertyName("uncertaintyPercent")] decimal UncertaintyPercent,
         [property: JsonPropertyName("qualityFlags")] IReadOnlyList<string> QualityFlags,
-        [property: JsonPropertyName("readings")] IReadOnlyList<LeafNitrateReadingDto> Readings);
+        [property: JsonPropertyName("readings")] IReadOnlyList<LeafNitrateReadingDto> Readings)
+    {
+        [JsonPropertyName("version")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Version { get; init; }
+    }
 
     public sealed record LeafNitrateTimelineQueryDto(
         [property: JsonPropertyName("fromUtc")] DateTime? FromUtc,
