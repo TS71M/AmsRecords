@@ -10,6 +10,12 @@ public sealed record PlannerGrowthScheduleRequestDto(PlannerAllocationScopeDto S
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GrowthScheduleProgramme? ExpectedSourceProgramme { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GrowthScheduleSeason? Season { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FixedSeasonProgramme? FixedProgramme { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReplaceFixedSeason { get; init; }
 }
 public sealed record PlannerGrowthScheduleEntryDto(DateOnly Date, int IsoWeek, decimal GrowthPotentialPercent,
     decimal RequestedNitrogenGramsPerM2, decimal DeliveredNitrogenGramsPerM2, decimal Rate,
@@ -20,6 +26,9 @@ public sealed record PlannerGrowthSchedulePreviewDto(PlannerGrowthScheduleReques
     IReadOnlyList<PlannerGrowthScheduleEntryDto> Entries, string PreviewToken = "", int OtherPlannedProducts = 0,
     ApplicationPlanProductGuidance.Analysis? NitrogenAnalysis = null, decimal? DensityKgPerLitre = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PlannerGrowthScheduleReplacedEntryDto>? ReplacedEntries = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GrowthScheduleProgramme? PreviousProgramme = null);
-public sealed record PlannerGrowthScheduleReplacedEntryDto(Guid PlanItemPubId, DateOnly Date, decimal Rate, decimal ProductQuantity);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GrowthScheduleProgramme? PreviousProgramme = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? DeliveredFixedDose = null);
+public sealed record PlannerGrowthScheduleReplacedEntryDto(Guid PlanItemPubId, DateOnly Date, decimal Rate, decimal ProductQuantity,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RateUnit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProductQuantityUnit = null);
 public sealed record CommitPlannerGrowthScheduleDto(PlannerGrowthScheduleRequestDto Request, string ExpectedPreviewToken, Guid OperationId);

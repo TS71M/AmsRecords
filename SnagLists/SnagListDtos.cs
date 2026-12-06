@@ -1,7 +1,23 @@
+using Lib.Utilities;
+using UnitId = Lib.Enums.Units;
+
 namespace AmsRecords.SnagLists;
 
 public static class SnagListDtos
 {
+    public const int MaximumDurationOverrideMinutes = 10080;
+
+    public static int? ResolveCompletionDurationMinutes(DateTime? started, DateTime? completed, int? overrideMinutes)
+    {
+        if (overrideMinutes is > 0) return overrideMinutes;
+        if (!started.HasValue || !completed.HasValue || completed.Value <= started.Value) return null;
+        return Math.Max(1, (int)Math.Ceiling((completed.Value - started.Value).TotalMinutes));
+    }
+
+    public static string ExecutionDuration(bool completed, int? minutes, string timestampDuration)
+        => !completed ? string.Empty : minutes is > 0
+            ? $"{minutes} {AgronomyUnitCatalog.Get(UnitId.duration_minute).DisplaySymbol}" : timestampDuration;
+
     public static bool IsReviewStamp(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
 
     public static string ReviewStamp(SnagListDto snag) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
@@ -45,7 +61,11 @@ public static class SnagListDtos
         [property: JsonPropertyName("solvingTimeText")] string SolvingTimeText,
         [property: JsonPropertyName("canEdit")] bool CanEdit,
         [property: JsonPropertyName("canEditAllValues")] bool CanEditAllValues,
-        [property: JsonPropertyName("canDelete")] bool CanDelete);
+        [property: JsonPropertyName("canDelete")] bool CanDelete)
+    {
+        [JsonIgnore]
+        public string ExecutionDurationText => ExecutionDuration(Completed, CompletionDurationMinutes, ExecutionTimeText);
+    }
 
     public sealed record SnagListCreateDto(
         [property: JsonPropertyName("fieldPubId")] Guid FieldPubId,

@@ -34,7 +34,11 @@ public static class MachineryDtos
         [property: JsonPropertyName("defaultApplicationRateUnit")] string DefaultApplicationRateUnit,
         [property: JsonPropertyName("defaultApplicationAreaUnit")] string DefaultApplicationAreaUnit,
         [property: JsonPropertyName("lastCalibratedOn")] DateOnly? LastCalibratedOn,
-        [property: JsonPropertyName("calibrationDueOn")] DateOnly? CalibrationDueOn);
+        [property: JsonPropertyName("calibrationDueOn")] DateOnly? CalibrationDueOn,
+        [property: JsonPropertyName("capacityUnitType")] string? CapacityUnitType = null,
+        [property: JsonPropertyName("workingWidthUnitType")] string? WorkingWidthUnitType = null,
+        [property: JsonPropertyName("defaultApplicationRateUnitType")] string? DefaultApplicationRateUnitType = null,
+        [property: JsonPropertyName("defaultApplicationAreaUnitType")] string? DefaultApplicationAreaUnitType = null);
 
     public sealed record MachineryFormDto(
         [property: JsonPropertyName("pubId")] Guid PubId,
@@ -87,7 +91,12 @@ public static class MachineryDtos
         [property: JsonPropertyName("defaultApplicationRateUnit")] string DefaultApplicationRateUnit,
         [property: JsonPropertyName("defaultApplicationAreaUnit")] string DefaultApplicationAreaUnit,
         [property: JsonPropertyName("lastCalibratedOn")] DateOnly? LastCalibratedOn,
-        [property: JsonPropertyName("calibrationDueOn")] DateOnly? CalibrationDueOn);
+        [property: JsonPropertyName("calibrationDueOn")] DateOnly? CalibrationDueOn,
+        [property: JsonPropertyName("capacityUnitType")] string? CapacityUnitType = null)
+    {
+        [JsonIgnore]
+        public string CapacityLabel => $"{Name} · {MachineryCapacityDisplay.Format(Capacity, CapacityUnit, CapacityUnitType)}";
+    }
 
     public sealed record MachineryIdentityMatchDto(
         [property: JsonPropertyName("pubId")] Guid PubId,

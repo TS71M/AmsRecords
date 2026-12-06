@@ -8,7 +8,8 @@ public sealed record SavePlannerAllocationDto(PlannerAllocationScopeDto Scope, s
     Guid OperationId, ApplicationPlanAllocationIntent Intent, bool PreviewOnly = false);
 public sealed record PlannerAllocationDto(PlannerAllocationScopeDto Scope, ApplicationPlanAllocationIntent? Intent,
     FertilizerProductQuantityUnit Unit, string EditToken, PlannerAllocationGrowthGuidanceDto? GrowthGuidance = null,
-    PlannerAllocationProductGuidanceDto? ProductGuidance = null, string? GrowthGuidanceStatus = null);
+    PlannerAllocationProductGuidanceDto? ProductGuidance = null, string? GrowthGuidanceStatus = null,
+    Guid? EditableCatalogueProductPubId = null);
 
 public sealed record PlannerAllocationProductGuidanceDto(decimal AreaM2, decimal? DensityKgPerLitre,
     IReadOnlyList<ApplicationPlanProductGuidance.Analysis> Analysis, PlannerProgrammeBalanceDto? Programme = null);

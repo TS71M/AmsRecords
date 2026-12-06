@@ -7,7 +7,7 @@ public static class WeatherForecastDtos
     public sealed record ForecastPointVm(
         string HourLabel,
         DateTime ForecastForUtc,
-        decimal TempC,
+        decimal? TempC,
         string TempCTxt,
         decimal? DewPoint,
         string? DewPointTxt,
@@ -17,7 +17,7 @@ public static class WeatherForecastDtos
         string? RainMm1hTxt,
         decimal? Pop,
         string? PopTxt,
-        decimal WindMs,
+        decimal? WindMs,
         string WindMsTxt,
         decimal? GustMs,
         string? GustMsTxt,
@@ -77,5 +77,11 @@ public static class WeatherForecastDtos
         [property: JsonPropertyName("pop")] UnitValueDto Pop,
         [property: JsonPropertyName("code")] int? WeatherCode,
         [property: JsonPropertyName("main")] string? WeatherMain
-    );
+    )
+    {
+        [JsonIgnore]
+        public WeatherForecastRawHourDto? Raw { get; init; }
+    }
+
+    public sealed record WeatherForecastRawHourDto(decimal? RainMm, decimal? WindMps, decimal? GustMps, decimal? PrecipitationProbabilityPct);
 }

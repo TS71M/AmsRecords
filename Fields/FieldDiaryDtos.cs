@@ -51,9 +51,13 @@ public static class FieldDiaryDtos
         [property: JsonPropertyName("severity")] string Severity,
         [property: JsonPropertyName("areaPubId")] Guid? AreaPubId,
         [property: JsonPropertyName("surfacePubId")] Guid? SurfacePubId
-    );
+    )
+    {
+        public const int MaximumNoteLength = 2000;
+    }
 
-    public sealed record FieldDiaryManualEventReviewDto(Guid EventPubId, string FieldName, FieldDiaryManualEventUpsertDto Entry);
+    public sealed record FieldDiaryManualEventReviewDto(Guid EventPubId, string FieldName, FieldDiaryManualEventUpsertDto Entry,
+        string? TargetLabel = null);
 
     public sealed record FieldDiaryTimelineQueryDto(
         [property: JsonPropertyName("fromUtc")] DateTime? FromUtc,

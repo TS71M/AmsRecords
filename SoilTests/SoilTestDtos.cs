@@ -87,7 +87,10 @@ public static class SoilTestDtos
         [property: JsonPropertyName("textValue")] string? TextValue,
         [property: JsonPropertyName("unitPubId")] Guid? UnitPubId,
         [property: JsonPropertyName("unitShort")] string? UnitShort
-    );
+    )
+    {
+        [JsonPropertyName("unitTypeName")] public string? UnitTypeName { get; init; }
+    }
 
     public sealed record SoilTestResultUpsertDto(
         [property: JsonPropertyName("analytePubId")] Guid AnalytePubId,
@@ -119,7 +122,12 @@ public static class SoilTestDtos
         [property: JsonPropertyName("unitShort")] string? UnitShort,
         [property: JsonPropertyName("label")] string Label,
         [property: JsonPropertyName("points")] List<SoilTestTimelinePointDto> Points
-    );
+    )
+    {
+        [JsonPropertyName("unitFamily")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Lib.Enums.UnitTypes? UnitFamily { get; init; }
+    }
 
     public sealed record SoilTestTimelinePointDto(
         [property: JsonPropertyName("soilTestDateUtc")] DateTime SoilTestDateUtc,

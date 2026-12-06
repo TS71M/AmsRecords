@@ -283,16 +283,18 @@ public static class ApplicationPassAssessmentPolicy
             return;
         }
 
-        var comparable = applicable.Where(x => SameUnit(product.RateUnit, x.RateUnit)).ToList();
-        if (comparable.Count == 0)
+        var plannedScale = ApplicationRateEvidence.ReadRateScale(product.RateUnit);
+        var comparable = applicable.Select(rule => (Rule: rule, Scale: ApplicationRateEvidence.ReadRateScale(rule.RateUnit)))
+            .Where(entry => plannedScale is not null && entry.Scale is { } scale && plannedScale.IsCompatibleWith(scale))
+            .ToArray();
+        if (plannedScale is null || comparable.Length == 0)
         {
             add("product.use-rule.unit", ApplicationPassConstraintSeverity.Blocker,
-                "The reviewed rate rules use a different or unknown unit.", product.Name, profile.Source);
+                "The reviewed rate rules have no compatible, explicitly identified unit.", product.Name, profile.Source);
             return;
         }
 
-        if (!comparable.Any(x => (!x.Minimum.HasValue || product.Rate >= x.Minimum)
-            && (!x.Maximum.HasValue || product.Rate <= x.Maximum)))
+        if (!comparable.Any(entry => entry.Rule.Permits(product.Rate, plannedScale, entry.Scale!)))
             add("product.use-rule.rate", ApplicationPassConstraintSeverity.Blocker,
                 "The planned rate is outside every applicable reviewed rate range.", product.Name, profile.Source);
     }
@@ -303,33 +305,6 @@ public static class ApplicationPassAssessmentPolicy
     static bool Same(string left, string right)
         => !string.IsNullOrWhiteSpace(left) && !string.IsNullOrWhiteSpace(right)
             && string.Equals(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase);
-
-    static bool SameUnit(string left, string right)
-        => NormalizeUnit(left) == NormalizeUnit(right) && NormalizeUnit(left).Length > 0;
-
-    static string NormalizeUnit(string? value)
-    {
-        var unit = (value ?? string.Empty).Trim().ToLowerInvariant()
-            .Replace("litres", "l", StringComparison.Ordinal)
-            .Replace("liters", "l", StringComparison.Ordinal)
-            .Replace("kilograms", "kg", StringComparison.Ordinal)
-            .Replace("hectares", "ha", StringComparison.Ordinal)
-            .Replace("squaremetres", "m2", StringComparison.Ordinal)
-            .Replace("squaremeters", "m2", StringComparison.Ordinal)
-            .Replace("persquaremetre", "/m2", StringComparison.Ordinal)
-            .Replace("persquaremeter", "/m2", StringComparison.Ordinal)
-            .Replace("perhectare", "/ha", StringComparison.Ordinal)
-            .Replace(" ", string.Empty, StringComparison.Ordinal)
-            .Replace("²", "2", StringComparison.Ordinal);
-        return unit switch
-        {
-            "litresperhectare" => "l/ha",
-            "millilitrespersquaremetre" => "ml/m2",
-            "kilogramsperhectare" => "kg/ha",
-            "gramspermetresquare" => "g/m2",
-            _ => unit
-        };
-    }
 
     static bool TargetMatches(string planned, string rule)
     {
@@ -400,14 +375,16 @@ public static class ApplicationPassAssessmentPolicy
         {
             using var document = JsonDocument.Parse(json);
             if (document.RootElement.ValueKind != JsonValueKind.Array) return [];
-            return document.RootElement.EnumerateArray()
-                .Where(x => x.ValueKind == JsonValueKind.Object)
-                .Select(x => new UseRule(
-                    String(x, "siteOrTarget"),
-                    Decimal(x, "minimumRate"),
-                    Decimal(x, "maximumRate"),
-                    String(x, "rateUnit")))
-                .ToList();
+            var rules = new List<UseRule>();
+            foreach (var row in document.RootElement.EnumerateArray())
+            {
+                if (row.ValueKind != JsonValueKind.Object
+                    || !TryReadRateBound(row, "minimumRate", "minimumRateText", out var minimum)
+                    || !TryReadRateBound(row, "maximumRate", "maximumRateText", out var maximum))
+                    continue;
+                rules.Add(new(String(row, "siteOrTarget"), minimum, maximum, String(row, "rateUnit")));
+            }
+            return rules;
         }
         catch (JsonException)
         {
@@ -415,11 +392,27 @@ public static class ApplicationPassAssessmentPolicy
         }
     }
 
+    static bool TryReadRateBound(JsonElement row, string numericField, string printedField, out RateBound? bound)
+    {
+        bound = null;
+        if (Property(row, printedField) is { ValueKind: not JsonValueKind.Null } printed)
+        {
+            if (printed.ValueKind != JsonValueKind.String
+                || !ProductCatalogueRate.TryReadPrintedAmount(printed.GetString(), out var amount, out var fraction, allowZero: true))
+                return false;
+            bound = fraction is { } parts ? new(parts.Numerator, parts.Denominator) : new(amount, 1);
+        }
+        else if (Property(row, numericField) is { ValueKind: not JsonValueKind.Null } stored)
+        {
+            if (stored.ValueKind != JsonValueKind.Number || !stored.TryGetDecimal(out var numeric) || numeric < 0m)
+                return false;
+            bound = new(numeric, 1);
+        }
+        return true;
+    }
+
     static string String(JsonElement value, string name)
         => Property(value, name) is { ValueKind: JsonValueKind.String } property ? property.GetString() ?? string.Empty : string.Empty;
-
-    static decimal? Decimal(JsonElement value, string name)
-        => Property(value, name) is { ValueKind: JsonValueKind.Number } property && property.TryGetDecimal(out var number) ? number : null;
 
     static JsonElement? Property(JsonElement value, string name)
     {
@@ -428,5 +421,12 @@ public static class ApplicationPassAssessmentPolicy
         return null;
     }
 
-    sealed record UseRule(string SiteOrTarget, decimal? Minimum, decimal? Maximum, string RateUnit);
+    readonly record struct RateBound(decimal Numerator, int Denominator);
+
+    sealed record UseRule(string SiteOrTarget, RateBound? Minimum, RateBound? Maximum, string RateUnit)
+    {
+        public bool Permits(decimal rate, ApplicationRateEvidence.RateScale planned, ApplicationRateEvidence.RateScale reviewed)
+            => (Minimum is not { } low || planned.Compare(rate, reviewed, low.Numerator, low.Denominator) is >= 0)
+                && (Maximum is not { } high || planned.Compare(rate, reviewed, high.Numerator, high.Denominator) is <= 0);
+    }
 }

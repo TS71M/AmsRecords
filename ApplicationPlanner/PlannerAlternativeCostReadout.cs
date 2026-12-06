@@ -6,6 +6,105 @@ namespace AmsRecords.ApplicationPlanner;
 public static class PlannerAlternativeCostReadout
 {
     public const string PreviewRequired = "Preview the stock-first alternative to see its cost comparison.";
+    public const string StockBalancePreviewRequired = "Preview the stock-first alternative to compare remaining captured stock.";
+    public const string PurchaseDriversPreviewRequired = "Preview the stock-first alternative to explain the purchase cost difference.";
+    public const string PurchaseListPreviewRequired = "Preview the stock-first alternative to see which new packs it requires.";
+    public const string MissingCostInputsPreviewRequired = "Preview the stock-first alternative to check for missing prices or pack sizes.";
+
+    public static string FormatPurchaseList(PlannerNitrogenAlternativeCostDto comparison, Func<string, string> translate)
+    {
+        if (comparison.Result.Proposed is not { } proposal || proposal.Lines.Any(line => line.Packs is null))
+            return translate("The new-pack requirements for this alternative are unavailable.");
+
+        var purchases = proposal.Lines.Where(line => line.Packs > 0).Select(line => (
+            Name: comparison.ProductNames.GetValueOrDefault(line.ProductId) ?? translate("Unknown"),
+            Packs: line.Packs!.Value,
+            FirstUse: comparison.SupplyDates?.GetValueOrDefault(line.ProductId)?.FirstNewPackUseDate))
+            .OrderBy(product => product.FirstUse ?? DateOnly.MaxValue)
+            .ThenBy(product => product.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        if (purchases.Length == 0) return translate("The alternative requires no new packs.");
+
+        var totalPacks = purchases.Sum(product => product.Packs);
+        var answer = new List<string>
+        {
+            string.Format(CultureInfo.CurrentCulture, translate(totalPacks == 1 ? "The alternative is estimated to require {0} new pack in total."
+                : "The alternative is estimated to require {0} new packs in total."), totalPacks.ToString("0"))
+        };
+        foreach (var product in purchases)
+        {
+            var line = string.Format(CultureInfo.CurrentCulture, translate(product.Packs == 1
+                ? "The alternative requires {0} new pack of {1}." : "The alternative requires {0} new packs of {1}."),
+                product.Packs.ToString("0"), product.Name);
+            answer.Add(product.FirstUse is { } date
+                ? line + " " + string.Format(CultureInfo.CurrentCulture, translate("First planned new-pack use {0:d}"), date) + "."
+                : line);
+        }
+        return string.Join('\n', answer);
+    }
+
+    public static string FormatPurchaseDrivers(PlannerNitrogenAlternativeCostDto comparison, Func<string, string> translate)
+    {
+        var result = comparison.Result;
+        if (result.Proposed is not { } proposed || result.Source.PurchaseCost is null || proposed.PurchaseCost is null
+            || result.Source.Lines.Concat(proposed.Lines).Any(line => line.PurchaseCost is null))
+            return translate("The purchase cost difference is unavailable until both programmes can be priced.");
+
+        var originalCosts = CostsByProduct(result.Source);
+        var alternativeCosts = CostsByProduct(proposed);
+        var changes = originalCosts.Keys.Union(alternativeCosts.Keys).Select(product =>
+            (Name: comparison.ProductNames.GetValueOrDefault(product) ?? translate("Unknown"),
+                Original: originalCosts.GetValueOrDefault(product), Alternative: alternativeCosts.GetValueOrDefault(product)))
+            .Where(product => product.Original != product.Alternative)
+            .OrderByDescending(product => Math.Abs(product.Original - product.Alternative))
+            .ThenBy(product => product.Name, StringComparer.CurrentCultureIgnoreCase).Take(6).ToArray();
+
+        var answer = new List<string>
+        {
+            Compare("Estimated new-pack purchases", result.Source.PurchaseCost, proposed.PurchaseCost, result.PurchaseSavings, translate),
+            Compare("Material value consumed", result.Source.MaterialCost, proposed.MaterialCost, result.MaterialSavings, translate),
+            translate("Estimates use captured prices and stock. Unchanged planned demand is taken into account.")
+        };
+        if (changes.Length == 0)
+            answer.Add(translate("The estimated purchase cost is unchanged for each product."));
+        else
+        {
+            answer.Add(translate("These products account for the largest changes in estimated new-pack purchases."));
+            foreach (var product in changes.Take(5))
+                answer.Add(string.Format(CultureInfo.CurrentCulture,
+                    translate("{0}. Original {1}, alternative {2}."),
+                    product.Name, product.Original.ToString("0.00######"), product.Alternative.ToString("0.00######")));
+            if (changes.Length > 5)
+                answer.Add(translate("See the stock and purchases table for the remaining products."));
+        }
+        return string.Join('\n', answer);
+
+        static Dictionary<Guid, decimal> CostsByProduct(StockFirstNitrogenCostSearch.Estimate estimate)
+            => estimate.Lines.GroupBy(line => line.ProductId).ToDictionary(group => group.Key,
+                group => group.Sum(line => line.PurchaseCost!.Value));
+    }
+
+    static string Compare(string label, decimal? original, decimal? alternative, decimal? saving, Func<string, string> translate)
+    {
+        string Amount(decimal? value) => value?.ToString("N2") ?? translate("Unknown");
+        return string.Format(CultureInfo.CurrentCulture, translate(saving is < 0
+                ? "{0}. Original {1}, alternative {2}, increase {3}."
+                : "{0}. Original {1}, alternative {2}, saving {3}."),
+            translate(label), Amount(original), Amount(alternative), Amount(saving is < 0 ? -saving : saving));
+    }
+
+    public static string FormatStockBalance(PlannerNitrogenAlternativeCostDto comparison, Func<string, string> translate)
+    {
+        if (comparison.StockBalances is not { } balances)
+            return translate("Remaining captured stock is unavailable for this comparison.");
+        if (balances.Count == 0)
+            return translate("Neither programme uses a product with captured stock.");
+        var rows = balances.Select(pair => (Name: comparison.ProductNames.GetValueOrDefault(pair.Key) ?? translate("Unknown"), pair.Value))
+            .OrderBy(product => product.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        return string.Join('\n', new[] { translate("Estimated captured stock left after unchanged planned work and each programme.") }
+            .Concat(rows.Select(product => string.Format(CultureInfo.CurrentCulture,
+                translate("{0}. Original {1} {3}, alternative {2} {3}."), product.Name,
+                product.Value.OriginalRemaining.ToString("0.######"), product.Value.AlternativeRemaining.ToString("0.######"), product.Value.Unit))));
+    }
 
     public static string StatusLabel(string status) => status switch
     {
@@ -33,20 +132,49 @@ public static class PlannerAlternativeCostReadout
     static string? KnownUnit(string? unit)
         => ApplicationProductCostCalculator.SameDimensionPackUnitFactor(unit, unit).HasValue ? unit?.Trim() : null;
 
+    public static string FormatMissingCostInputs(PlannerNitrogenAlternativeCostDto comparison, Func<string, string> translate)
+    {
+        var lines = MissingCostInputLines(comparison, translate).ToArray();
+        return lines.Length > 0 ? string.Join('\n', lines)
+            : translate("This comparison identifies no missing captured price or pack size.");
+    }
+
+    static IEnumerable<string> MissingCostInputLines(PlannerNitrogenAlternativeCostDto comparison, Func<string, string> translate)
+    {
+        var result = comparison.Result;
+        var issues = result.Source.IncompleteLines.Select(line => (line.ProductId, PriceUnit: (string?)line.PriceUnit, line.MissingUnitPrice, line.MissingPackSize))
+            .Concat(result.Candidates.Select(candidate => (candidate.ProductId, candidate.PriceUnit, candidate.MissingUnitPrice, candidate.MissingPackSize))).ToArray();
+        var prices = Products(issues.Where(issue => issue.MissingUnitPrice).Select(issue => (issue.ProductId, issue.PriceUnit)));
+        var packs = Products(issues.Where(issue => issue.MissingPackSize).Select(issue => (issue.ProductId, issue.PriceUnit)));
+        if (prices.Length > 0)
+            yield return Format("Captured unit prices are missing for {0}.", prices);
+        if (packs.Length > 0)
+            yield return Format("Captured pack sizes are missing for {0}.", packs);
+        if (prices.Length > 5 || packs.Length > 5)
+            yield return translate("See the comparison tables for the remaining products.");
+
+        string Format(string message, string[] products)
+            => string.Format(CultureInfo.CurrentCulture, translate(message), string.Join(", ", products.Take(5)));
+
+        string[] Products(IEnumerable<(Guid ProductId, string? PriceUnit)> inputs)
+            => inputs.DistinctBy(input => input.ProductId).Select(input =>
+            {
+                var name = comparison.ProductNames.GetValueOrDefault(input.ProductId) ?? translate("Unknown");
+                return KnownUnit(input.PriceUnit) is { } unit ? $"{name} ({unit})" : name;
+            }).OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).Take(6).ToArray();
+    }
+
     public static string Format(PlannerNitrogenAlternativeCostDto comparison, Func<string, string> translate,
         PlannerNitrogenAlternativeOptionsDto? options = null)
     {
         var result = comparison.Result;
-        string Amount(decimal? value) => value?.ToString("N2") ?? translate("Unknown");
-        string Compare(string label, decimal? original, decimal? alternative, decimal? saving) =>
-            string.Format(CultureInfo.CurrentCulture, translate("{0}. Original {1}, alternative {2}, saving {3}."),
-                translate(label), Amount(original), Amount(alternative), Amount(saving));
 
         var answer = new List<string>
         {
             translate(StatusLabel(result.Status)).TrimEnd('.') + ".",
-            Compare("Estimated new-pack purchases", result.Source.PurchaseCost, result.Proposed?.PurchaseCost, result.PurchaseSavings),
-            Compare("Material value consumed", result.Source.MaterialCost, result.Proposed?.MaterialCost, result.MaterialSavings)
+            translate("Estimates use captured prices and stock. Unchanged planned demand is taken into account."),
+            Compare("Estimated new-pack purchases", result.Source.PurchaseCost, result.Proposed?.PurchaseCost, result.PurchaseSavings, translate),
+            Compare("Material value consumed", result.Source.MaterialCost, result.Proposed?.MaterialCost, result.MaterialSavings, translate)
         };
         if (result.Schedule is { } schedule)
         {
@@ -57,30 +185,18 @@ public static class PlannerAlternativeCostReadout
             {
                 answer.Add(string.Format(CultureInfo.CurrentCulture,
                     translate("Applications are scheduled every {0} days. The nitrogen dose scales with growth potential. Dates below {1} percent receive no nitrogen."),
-                    options.IntervalDays, options.CutoffPercent.ToString("0.##")));
+                    options.IntervalDays, options.CutoffPercent.ToString("0.############################")));
             }
         }
+        var originalHasMore = AddSupply(result.Source, "For {0}, the original programme uses {1}.",
+            "The original programme requires {0} new pack of {1}.", "The original programme requires {0} new packs of {1}.",
+            "The original programme requires no new packs.");
+        var alternativeHasMore = false;
         if (result.Proposed is { } proposed)
         {
-            var supplies = proposed.Lines.Where(line => line.Packs.HasValue && line.PurchaseCost.HasValue && line.RequiredQuantity > 0)
-                .OrderBy(line => ProductName(line.ProductId), StringComparer.CurrentCultureIgnoreCase).Take(6).ToArray();
-            foreach (var line in supplies.Take(5))
-            {
-                var sources = new List<string>();
-                if (KnownUnit(line.PriceUnit) is { } unit)
-                {
-                    if (line.StockUsed > 0)
-                        sources.Add(SupplyAmount("{0} {1} from captured stock", line.StockUsed, unit));
-                    if (line.CommittedPackUsed is > 0 and var committed)
-                        sources.Add(SupplyAmount("{0} {1} from packs already planned", committed, unit));
-                }
-                if (sources.Count > 0)
-                    answer.Add(string.Format(CultureInfo.CurrentCulture, translate("For {0}, the alternative uses {1}."), ProductName(line.ProductId),
-                        string.Join(", ", sources)));
-                if (line.Packs is > 0 and var packs)
-                    answer.Add(string.Format(CultureInfo.CurrentCulture, translate(packs == 1
-                        ? "The alternative requires {0} new pack of {1}." : "The alternative requires {0} new packs of {1}."), packs, ProductName(line.ProductId)));
-            }
+            alternativeHasMore = AddSupply(proposed, "For {0}, the alternative uses {1}.",
+                "The alternative requires {0} new pack of {1}.", "The alternative requires {0} new packs of {1}.",
+                "The alternative requires no new packs.");
             if (comparison.SupplyDates is { Count: > 0 } dates)
             {
                 var lastStock = dates.Values.Max(row => row.LastCapturedStockDate);
@@ -92,20 +208,37 @@ public static class PlannerAlternativeCostReadout
                     answer.Add(SupplyDate("The first planned application using new packs is {0} ({1}).", purchaseDate,
                         dates.Where(row => row.Value.FirstNewPackUseDate == purchaseDate).Select(row => row.Key)));
             }
-            if (supplies.Length > 0 && proposed.Lines.All(line => line.Packs == 0))
-                answer.Add(translate("The alternative requires no new packs."));
-            if (supplies.Length > 5)
-                answer.Add(translate("See the stock and purchases table for the remaining products."));
         }
-        var issues = result.Source.IncompleteLines.Select(line => (line.ProductId, PriceUnit: (string?)line.PriceUnit, line.MissingUnitPrice, line.MissingPackSize))
-            .Concat(result.Candidates.Select(candidate => (candidate.ProductId, candidate.PriceUnit, candidate.MissingUnitPrice, candidate.MissingPackSize))).ToArray();
-        var missingPrices = AddMissing("Captured unit prices are missing for {0}.", issues.Where(issue => issue.MissingUnitPrice)
-            .Select(issue => (issue.ProductId, issue.PriceUnit)));
-        var missingPacks = AddMissing("Captured pack sizes are missing for {0}.", issues.Where(issue => issue.MissingPackSize)
-            .Select(issue => (issue.ProductId, issue.PriceUnit)));
-        if (missingPrices || missingPacks)
-            answer.Add(translate("See the comparison tables for the remaining products."));
+        if (originalHasMore || alternativeHasMore)
+            answer.Add(translate("See the stock and purchases table for the remaining products."));
+        answer.AddRange(MissingCostInputLines(comparison, translate));
         return string.Join(' ', answer);
+
+        bool AddSupply(StockFirstNitrogenCostSearch.Estimate estimate, string sourcesMessage,
+            string onePackMessage, string packsMessage, string noPacksMessage)
+        {
+            var supplies = estimate.Lines.Where(line => line.MaterialCost.HasValue && line.RequiredQuantity > 0)
+                .OrderBy(line => ProductName(line.ProductId), StringComparer.CurrentCultureIgnoreCase).Take(6).ToArray();
+            foreach (var line in supplies.Take(5))
+            {
+                var sources = new List<string>();
+                if (KnownUnit(line.PriceUnit) is { } unit)
+                {
+                    if (line.StockUsed > 0)
+                        sources.Add(SupplyAmount("{0} {1} from captured stock", line.StockUsed, unit));
+                    if (line.CommittedPackUsed is > 0 and var committed)
+                        sources.Add(SupplyAmount("{0} {1} from packs already planned", committed, unit));
+                }
+                var product = ProductName(line.ProductId);
+                if (sources.Count > 0)
+                    answer.Add(string.Format(CultureInfo.CurrentCulture, translate(sourcesMessage), product, string.Join(", ", sources)));
+                if (line.Packs is > 0 and var packs)
+                    answer.Add(string.Format(CultureInfo.CurrentCulture, translate(packs == 1 ? onePackMessage : packsMessage), packs, product));
+            }
+            if (supplies.Length > 0 && estimate.Lines.All(line => line.Packs == 0))
+                answer.Add(translate(noPacksMessage));
+            return supplies.Length > 5;
+        }
 
         string SupplyAmount(string message, decimal amount, string unit)
             => string.Format(CultureInfo.CurrentCulture, translate(message), amount.ToString("0.######"), unit);
@@ -116,16 +249,5 @@ public static class PlannerAlternativeCostReadout
 
         string ProductName(Guid id) => comparison.ProductNames.GetValueOrDefault(id) ?? translate("Unknown");
 
-        bool AddMissing(string message, IEnumerable<(Guid ProductId, string? PriceUnit)> inputs)
-        {
-            var products = inputs.DistinctBy(input => input.ProductId).Select(input =>
-            {
-                var name = ProductName(input.ProductId);
-                return KnownUnit(input.PriceUnit) is { } unit ? $"{name} ({unit})" : name;
-            }).OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).Take(6).ToArray();
-            if (products.Length > 0)
-                answer.Add(string.Format(CultureInfo.CurrentCulture, translate(message), string.Join(", ", products.Take(5))));
-            return products.Length > 5;
-        }
     }
 }

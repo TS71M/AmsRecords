@@ -43,6 +43,8 @@ public sealed record AdaptiveUnitValue(
             _ => 3
         };
         var rounded = Math.Round(value, precision, MidpointRounding.AwayFromZero);
+        if (rounded == 0m && value != 0m)
+            return value.ToString("0.###E+0", culture);
         var format = rounded == decimal.Truncate(rounded)
             ? "N0"
             : $"N{precision}";
@@ -64,17 +66,9 @@ public sealed record AdaptiveUnitValue(
 public static class AdaptiveUnitFormatter
 {
     static readonly string[] MetricLength = ["mm", "cm", "m", "km"];
-    static readonly string[] ImperialLength = ["in", "ft", "yd", "mi"];
-    static readonly string[] MetricSurface = ["m²", "a", "ha", "km²"];
-    static readonly string[] ImperialSurface = ["in²", "ft²", "yd²", "ac"];
-    static readonly string[] MetricVolume = ["ml", "l", "m³"];
-    static readonly string[] ImperialVolume = ["floz", "cup", "pt", "qt", "gal", "in³", "ft³", "yd³"];
-    static readonly string[] MetricMass = ["mg", "g", "kg", "t"];
-    static readonly string[] ImperialMass = ["oz", "lb", "st", "ton"];
-
     static readonly IReadOnlyList<UnitDto> StandardSurfaceUnits = AgronomyUnitCatalog.All
         .Where(unit => unit.Type == UnitTypes.Surface)
-        .Select(unit => new UnitDto(Guid.Empty, unit.Id == CatalogUnit.acre ? "ac" : unit.Symbol.Replace('2', '²'),
+        .Select(unit => new UnitDto(Guid.Empty, unit.Id == CatalogUnit.acre ? "ac" : unit.DisplaySymbol.Replace('2', '²'),
             unit.Name, unit.IsBase, unit.Factor, unit.Offset, 2, Guid.Empty, "Surface"))
         .ToArray();
 
@@ -103,27 +97,29 @@ public static class AdaptiveUnitFormatter
             ?? units.FirstOrDefault(x => x.IsBase)
             ?? throw new InvalidOperationException($"No canonical unit is available for {quantity}.");
 
-        var imperial = preferredUnit is not null && IsImperial(quantity, preferredUnit.UnitShort);
+        var preference = preferredUnit?.ConversionFactor > 0 ? preferredUnit : null;
+        var imperial = preference is not null && IsImperial(quantity, preference.UnitShort);
         // Keep explicit US/Imperial volume preferences: adaptive switching must
         // never turn an Imperial gallon into an unqualified US gallon.
-        var preserveVolume = quantity == AdaptiveUnitQuantity.Volume && preferredUnit is not null
-            && Lib.Utilities.AgronomyUnitCatalog.Find(preferredUnit.UnitShort, Lib.Enums.UnitTypes.Volume) is { } volume
-            && volume.Id is not (Lib.Enums.Units.l or Lib.Enums.Units.ml or Lib.Enums.Units.m3);
-        var preserveLandMeasure = preferredUnit is not null && (quantity switch
+        var preserveVolume = quantity == AdaptiveUnitQuantity.Volume && preference is not null
+            && AgronomyUnitCatalog.Find(preference.UnitShort, UnitTypes.Volume) is { } volume
+            && volume.Id is not (CatalogUnit.l or CatalogUnit.ml or CatalogUnit.m3);
+        var preserveLandMeasure = preference is not null && (quantity switch
         {
-            AdaptiveUnitQuantity.Length => AgronomyUnitCatalog.Find(preferredUnit.UnitShort, UnitTypes.Length)?.Id == CatalogUnit.survey_foot,
-            AdaptiveUnitQuantity.Surface => AgronomyUnitCatalog.Find(preferredUnit.UnitShort, UnitTypes.Surface)?.Id
-                is CatalogUnit.survey_ft2 or CatalogUnit.survey_acre or CatalogUnit.square_mile or CatalogUnit.survey_square_mile
-                or CatalogUnit.square_rod or CatalogUnit.survey_square_rod or CatalogUnit.square_chain or CatalogUnit.survey_square_chain,
+            AdaptiveUnitQuantity.Length => AgronomyUnitCatalog.Find(preference.UnitShort, UnitTypes.Length)?.Id == CatalogUnit.survey_foot,
+            AdaptiveUnitQuantity.Surface => AgronomyUnitCatalog.Find(preference.UnitShort, UnitTypes.Surface)?.Id is { } areaUnit
+                && (areaUnit is CatalogUnit.survey_ft2 or CatalogUnit.survey_acre or CatalogUnit.square_mile or CatalogUnit.survey_square_mile
+                    or CatalogUnit.square_rod or CatalogUnit.survey_square_rod or CatalogUnit.square_chain or CatalogUnit.survey_square_chain
+                    || AgronomyUnitCatalog.IsRegionalLandUnit(areaUnit)),
             _ => false
         });
-        var targetShort = (canonicalValue == 0m || preserveVolume || preserveLandMeasure) && preferredUnit is not null
-            ? preferredUnit.UnitShort
-            : SelectTargetShort(canonicalValue, quantity, imperial);
-        var targetUnit = Find(units, targetShort)
-            ?? preferredUnit
-            ?? canonicalUnit;
+        var targetUnit = (canonicalValue == 0m || preserveVolume || preserveLandMeasure ? preference : null)
+            ?? Find(units, SelectTargetShort(canonicalValue, quantity, imperial)) ?? preference ?? canonicalUnit;
         var displayValue = FromCanonical(canonicalValue, targetUnit);
+        if (quantity == AdaptiveUnitQuantity.Surface
+            && AgronomyUnitCatalog.Find(targetUnit.UnitShort, UnitTypes.Surface) is { } land
+            && AgronomyUnitCatalog.IsRegionalLandUnit(land.Id))
+            targetUnit = targetUnit with { UnitShort = land.DisplaySymbol };
 
         return new AdaptiveUnitValue(canonicalValue, canonicalUnit.UnitShort, displayValue, targetUnit);
     }
@@ -139,7 +135,8 @@ public static class AdaptiveUnitFormatter
     public static UnitDto? Find(IEnumerable<UnitDto> units, string? unitShort)
         => string.IsNullOrWhiteSpace(unitShort)
             ? null
-            : units.FirstOrDefault(x => string.Equals(x.UnitShort, unitShort, StringComparison.OrdinalIgnoreCase))
+            : units.FirstOrDefault(x => string.Equals(x.UnitShort, unitShort, StringComparison.Ordinal))
+                ?? units.FirstOrDefault(x => AgronomyUnitCatalog.UnitLabelsEqual(x.UnitShort, unitShort))
                 ?? units.FirstOrDefault(x => SamePhysicalUnit(x.UnitShort, unitShort));
 
     static bool SamePhysicalUnit(string left, string right)
@@ -153,12 +150,12 @@ public static class AdaptiveUnitFormatter
     static bool IsImperial(AdaptiveUnitQuantity quantity, string unitShort)
         => quantity switch
         {
-            AdaptiveUnitQuantity.Length => Contains(ImperialLength, unitShort),
-            AdaptiveUnitQuantity.Surface => Contains(ImperialSurface, unitShort)
-                || Lib.Utilities.AgronomyUnitCatalog.Find(unitShort, Lib.Enums.UnitTypes.Surface)?.Id
-                    is Lib.Enums.Units.M_ft2 or Lib.Enums.Units.ft2 or Lib.Enums.Units.yd2 or Lib.Enums.Units.acre,
-            AdaptiveUnitQuantity.Volume => Contains(ImperialVolume, unitShort),
-            AdaptiveUnitQuantity.Mass => Contains(ImperialMass, unitShort),
+            AdaptiveUnitQuantity.Length => AgronomyUnitCatalog.Find(unitShort, UnitTypes.Length)?.Id
+                is CatalogUnit.inch or CatalogUnit.feet or CatalogUnit.yd or CatalogUnit.mile,
+            AdaptiveUnitQuantity.Surface => AgronomyUnitCatalog.Find(unitShort, UnitTypes.Surface)?.Id
+                is CatalogUnit.in2 or CatalogUnit.M_ft2 or CatalogUnit.ft2 or CatalogUnit.yd2 or CatalogUnit.acre,
+            AdaptiveUnitQuantity.Mass => AgronomyUnitCatalog.Find(unitShort, UnitTypes.Mass)?.Id
+                is CatalogUnit.oz or CatalogUnit.lb or CatalogUnit.stone or CatalogUnit.short_ton or CatalogUnit.long_ton,
             _ => false
         };
 
@@ -186,13 +183,12 @@ public static class AdaptiveUnitFormatter
                 _ => "m²"
             },
             (AdaptiveUnitQuantity.Surface, true) => absolute >= Lib.Utilities.AgronomyUnitCatalog.Get(Lib.Enums.Units.acre).Factor ? "ac" : "ft²",
-            (AdaptiveUnitQuantity.Volume, false) => absolute switch
+            (AdaptiveUnitQuantity.Volume, _) => absolute switch
             {
                 < 1m => "ml",
                 >= 1000m => "m³",
                 _ => "l"
             },
-            (AdaptiveUnitQuantity.Volume, true) => absolute >= Lib.Utilities.AgronomyUnitCatalog.Get(Lib.Enums.Units.gal).Factor ? "gal" : "floz",
             (AdaptiveUnitQuantity.Mass, false) => absolute switch
             {
                 < 1m => "mg",
@@ -204,7 +200,4 @@ public static class AdaptiveUnitFormatter
             _ => throw new ArgumentOutOfRangeException(nameof(quantity), quantity, null)
         };
     }
-
-    static bool Contains(IEnumerable<string> candidates, string unitShort)
-        => candidates.Any(x => string.Equals(x, unitShort, StringComparison.OrdinalIgnoreCase));
 }

@@ -7,16 +7,29 @@ namespace AmsRecords.Assistant;
 public sealed record AssistantFormChoiceDto(string Value, string Label);
 public sealed record AssistantPlannerProductCaptureDto(Guid SourceProductPubId, string ProductName);
 public sealed record AssistantPlannerGrowthAdjustmentDto(Guid ProductSnapshotId, DateOnly Start, DateOnly End);
+public sealed record AssistantPlannerNutrientTargetReviewDto(Guid ZoneId, string Token);
 public sealed record AssistantPlannerFrozenProductDto(Guid ProductId, string Stamp, int? NutrientIndex = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RateUnitReview = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PackagingUnitReview = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PackagingUnitReview = false)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PriceFieldHidden { get; init; }
+
+    public int FieldIndex(int legacyIndex) => PriceFieldHidden && legacyIndex > (RateUnitReview || PackagingUnitReview ? 6 : 5)
+        ? legacyIndex - 1 : legacyIndex;
+}
 public sealed record AssistantModuleFieldReviewDto(string ModuleKey, string ReviewStamp);
 public sealed record AssistantStaffFieldReviewDto(Guid CompanyId, Guid UserId, string ReviewStamp);
 public sealed record AssistantLeafNitrateThresholdReviewDto(Guid? SurfaceId);
 public sealed record AssistantProductImportNitrogenDependencyDto(Guid FieldId, Guid NutrientId);
 public sealed record AssistantLabImportMetadataReviewDto(Guid SourceId, bool Water,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WaterResultCode = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AssistantSoilImportReadingReviewDto? SoilReading = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AssistantSoilImportReadingReviewDto? SoilReading = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SoilAssignmentSample = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Lib.Enums.Units? WaterDisplayUnit { get; init; }
+}
 public sealed record AssistantSoilImportReadingReviewDto(string Sample, Guid AnalyteId, Guid? UnitId);
 public sealed record AssistantFormFieldDto(Guid Id, string Label, string Type, string Value,
     IReadOnlyList<AssistantFormChoiceDto>? Choices = null, string? WaterResultCode = null,
@@ -29,9 +42,13 @@ public sealed record AssistantFormFieldDto(Guid Id, string Label, string Type, s
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? PlannerAlternativeProductId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PlannerTargetNutrientId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool WaterQualifiedReading { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WaterDisplayUnit { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SoilQualifiedReading { get; init; }
@@ -58,6 +75,8 @@ public sealed record AssistantFormFieldDto(Guid Id, string Label, string Type, s
     public string? ApplicationDoseProperty { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ProductImportDeclaredCode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProductSetupProperty { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ReceiptProperty { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -159,6 +178,10 @@ public sealed record AssistantFormSnapshotDto(Guid Id, IReadOnlyList<AssistantFo
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? IrrigationSimulatorAreaId { get; init; }
+    public Guid? CatchCanReviewAreaId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantPlannerNutrientTargetReviewDto? PlannerNutrientTargetReview { get; init; }
+    public string? CatchCanRuntimeUnit { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Guid>? ApplicationCorrectionExecutionIds { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -171,6 +194,8 @@ public sealed record AssistantFormSnapshotDto(Guid Id, IReadOnlyList<AssistantFo
     public Guid? ReceiptOrderVersion { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AssistantQuoteReviewDto? QuoteReview { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? TaskMappingReviewId { get; init; }
 }
 
 public sealed record AssistantQuoteReviewDto(Guid QuoteId, Guid Version,
@@ -208,19 +233,7 @@ public static class AssistantFormPolicy
                 || frozenProduct.Stamp is not { Length: 64 } || !frozenProduct.Stamp.All(Uri.IsHexDigit)
                 || form.PhotoFieldId.HasValue || form.PlannerFrozenAreaId.HasValue || form.PlannerProductCapture is not null
                 || frozenProduct.NutrientIndex is < 0 or >= 100
-                || (frozenProduct.PackagingUnitReview
-                    ? frozenProduct.RateUnitReview || frozenProduct.NutrientIndex.HasValue
-                        || form.Fields is not [{ Type: "text" }, { Type: "text" }, { Type: "number" }, { Type: "number" },
-                            { Type: "number" }, { Type: "text" }, { Type: "number" }, { Type: "number" }, { Type: "checkbox" }]
-                    : frozenProduct.RateUnitReview
-                    ? frozenProduct.NutrientIndex.HasValue || form.Fields is not [{ Type: "text" }, { Type: "text" }, { Type: "select" },
-                        { Type: "number" }, { Type: "number" }, { Type: "number" }, { Type: "number" }, { Type: "number" }, { Type: "checkbox" }]
-                    : frozenProduct.NutrientIndex.HasValue
-                    ? form.Fields is not [{ Type: "text" }, { Type: "text" }, { Type: "number" }, { Type: "number" },
-                        { Type: "number" }, { Type: "number" }, { Type: "number" }, { Type: "checkbox" },
-                        { Type: "checkbox" }, { Type: "text" }, { Type: "text" }, { Type: "number" }, { Type: "select" }, { Type: "text" }, { Type: "checkbox" }]
-                    : form.Fields is not [{ Type: "text" }, { Type: "text" }, { Type: "number" }, { Type: "number" },
-                        { Type: "number" }, { Type: "number" }, { Type: "number" }, { Type: "checkbox" }]))
+                || !ValidFrozenProduct(form.Fields, frozenProduct))
             || form.PlannerFrozenSurfaceIndex is int surfaceIndex && (form.PlannerFrozenAreaId is null || surfaceIndex is < 0 or >= 1000)
             || form.PlannerFrozenAreaId is { } frozenArea && (frozenArea == Guid.Empty || form.PhotoFieldId.HasValue
                 || (form.PlannerFrozenSurfaceIndex.HasValue
@@ -275,6 +288,8 @@ public static class AssistantFormPolicy
                 || f.Label.Length > 160 || !Types.Contains(f.Type) || f.Value is null || f.Value.Length > 2000
                 || f.WaterResultCode is { } code && (string.IsNullOrWhiteSpace(code) || code.Length > 80)
                 || f.WaterQualifiedReading && (f.WaterResultCode is null || f.Type != "number" || f.WaterThresholdBound is not null)
+                || f.WaterDisplayUnit is { } waterUnit && (waterUnit.Length is 0 or > 80 || f.WaterResultCode is null
+                    || f.Type != "number" || f.WaterThresholdBound is not null)
                 || f.SoilQualifiedReading && !f.SoilAnalytePubId.HasValue
                 || f.WaterThresholdBound is not null && (f.WaterThresholdBound is not ("minimum" or "maximum")
                     || f.WaterResultCode is null || f.Type != "number")
@@ -303,6 +318,18 @@ public static class AssistantFormPolicy
             || form.Fields.Any(f => f.Id == form.PhotoFieldId)) return false;
         return form.Fields.Sum(f => f.Label.Length + f.Value.Length
             + (f.Choices?.Sum(c => c.Value.Length + c.Label.Length) ?? 0)) <= 20000;
+    }
+
+    static bool ValidFrozenProduct(IReadOnlyList<AssistantFormFieldDto>? fields, AssistantPlannerFrozenProductDto review)
+    {
+        if (review.PackagingUnitReview && review.RateUnitReview
+            || review.NutrientIndex.HasValue && (review.PackagingUnitReview || review.RateUnitReview)) return false;
+        List<string> expected = ["text", "text", "number", "number", "number", "number", "checkbox"];
+        if (!review.PriceFieldHidden) expected.Insert(5, "number");
+        if (review.RateUnitReview) expected.Insert(2, "select");
+        if (review.PackagingUnitReview) expected.Insert(5, "text");
+        if (review.NutrientIndex.HasValue) expected.AddRange(["checkbox", "text", "text", "number", "select", "text", "checkbox"]);
+        return fields?.Select(field => field?.Type).SequenceEqual(expected) == true;
     }
 
     static bool ValidProductSites(IReadOnlyList<Guid>? sites)

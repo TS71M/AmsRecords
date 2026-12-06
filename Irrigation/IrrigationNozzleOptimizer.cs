@@ -649,7 +649,7 @@ public sealed partial class IrrigationNozzleOptimizer
         IrrigationNozzleOptimizationRequestDto request,
         IrrigationAreaGridMask mask)
     {
-        var idealVolumeM3 = Math.Max(Epsilon, WaterFootprint.CubicMetresFromLitres(mask.ApproximateTargetAreaM2 * request.TargetDepthMm));
+        var idealVolumeM3 = Math.Max(Epsilon, WaterFootprint.CubicMetresFromDepth(request.TargetDepthMm, mask.ApproximateTargetAreaM2));
         return objective switch
         {
             IrrigationOptimizationObjectiveCodes.MaximumDistributionUniformityLowQuarter =>

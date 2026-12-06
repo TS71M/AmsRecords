@@ -53,7 +53,9 @@ public sealed record PlanningSoilEvidenceDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? CapturedAtUtc = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PlanningSoilTextValueDto>? TextValues = null);
 
-public sealed record PlanningSoilTextValueDto(Guid ChemicalPubId, string Name, string TextValue, string? Unit);
+public sealed record PlanningSoilTextValueDto(Guid ChemicalPubId, string Name, string TextValue, string? Unit,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? UnitTypeId = null);
 
 public sealed record PlanningSoilValueDto(Guid ChemicalPubId, string Name, decimal Value, string? Unit,
-    string? ChemicalFormula = null, bool? IsElemental = null);
+    string? ChemicalFormula = null, bool? IsElemental = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? UnitTypeId = null);

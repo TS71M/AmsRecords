@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace AmsRecords.GraphAnalysis;
 
 public static class GraphAnalysisScopeTypes
@@ -122,7 +124,14 @@ public sealed record GraphAnalysisRelationshipDto(
     string EvidenceLevel,
     int EvidenceScore,
     IReadOnlyList<GraphAnalysisEvidenceDto> Evidence,
-    IReadOnlyList<GraphAnalysisOccasionDto> ComparableOccasions);
+    IReadOnlyList<GraphAnalysisOccasionDto> ComparableOccasions)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceDisplayUnit { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetDisplayUnit { get; init; }
+}
 
 public sealed record GraphAnalysisOccasionDto(
     string Kind,

@@ -25,4 +25,6 @@ public sealed record PlannerNitrogenAlternativeCostDto(StockFirstNitrogenCostSea
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<Guid, StockFirstNitrogenCostSearch.SupplyDates>? SupplyDates { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<Guid, StockFirstNitrogenCostSearch.CapturedStockBalance>? StockBalances { get; init; }
 }

@@ -525,7 +525,7 @@ public sealed class IrrigationPrecipitationEngine
 
         var cellCount = cells.LongLength;
         var mean = totalDepth.Value / cellCount;
-        var volumeM3 = totalDepth.Value * cellSizeM * cellSizeM * 0.001d;
+        var volumeM3 = WaterFootprint.CubicMetresFromDepth(totalDepth.Value, cellSizeM * cellSizeM);
         return new SimulationStatistics(mean, minimum, maximum, volumeM3);
     }
 

@@ -11,6 +11,9 @@ public sealed record SupportAssistantMessageDto(
     IReadOnlyList<AssistantLabEvidenceReferenceDto>? LabEvidence = null)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? GreenSpeedCourseContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Guid>? DiaryEvidenceFieldIds { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -35,6 +38,9 @@ public sealed record SupportAssistantMessageDto(
     public AssistantAlternativeShareReviewDto? AlternativeShareReview { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? LinkedAreaSourceContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? FieldApplicationContinuationId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -47,11 +53,80 @@ public sealed record SupportAssistantMessageDto(
     public Guid? FertilizerProgrammeContinuationId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PendingFertilizerProgrammeInput { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? RecordContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingSavedLabReportChoice { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingSavedWaterDeliveryAmount { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingSavedLabCourseChoice { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingReportedSoilMethod { get; init; }
+    public bool AwaitingReportedSoilMlsnReading { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingReportedWaterConductivity { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingReportedWaterCation { get; init; }
+    public bool AwaitingReportedWaterAlkalinity { get; init; }
+    public bool AwaitingReportedWaterNitrateAmount { get; init; }
+    public bool AwaitingReportedWaterNitrateBasis { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ProductRateContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? SavedLabReportChoiceNames { get; init; }
 }
 
 public sealed record AssistantMlsnZoneContextDto(AssistantPlannerContextDto Planner, string Instruction);
-public sealed record AssistantAlternativeBasisReviewDto(AssistantPlannerContextDto Planner, string FormStamp);
+public sealed record AssistantWaterReportDateReviewDto(string BeforeDate, string AfterDate);
+public sealed record AssistantWaterReportNumberReviewDto(string Before, string After, IReadOnlyList<AssistantFormChoiceDto> Choices);
+public sealed record AssistantTurfCorrectionTimeReviewDto(string Before, string After, IReadOnlyList<string> Times)
+{
+    internal static AssistantTurfCorrectionTimeReviewDto? ForInstruction(string text, System.Text.RegularExpressions.Match match,
+        string separator, IReadOnlyList<string> times, int maximumLength)
+    {
+        if (times.Count is < 1 or > 40 || match.Groups["clock"].Success) return null;
+        var index = match.Groups["clockInsert"].Index;
+        var before = text[..index] + separator;
+        var after = text[index..];
+        return times.All(time => before.Length + time.Length + after.Length <= maximumLength)
+            ? new(before, after, times) : null;
+    }
+}
+public sealed record AssistantTurfCorrectionDateReviewDto(string ModuleKey, string Part, string Before, string After, string? DayMonth)
+{
+    internal static AssistantTurfCorrectionDateReviewDto? ForInstruction(string text, string? culture, string module,
+        System.Text.RegularExpressions.Match match, string separator, int maximumLength)
+    {
+        var day = match.Groups["day"];
+        var insert = match.Groups["dayInsert"].Index;
+        var dayMonth = day.Success ? AssistantCalendarDates.ReadDayAndMonth(day.Value, culture) : null;
+        var before = day.Success ? text[..day.Index] : text[..insert] + separator;
+        var after = text[(day.Success ? day.Index + day.Length : insert)..];
+        return before.Length + after.Length + (dayMonth?.Length ?? 0) + 10 <= maximumLength
+            ? new(module, dayMonth is null ? "date" : "year", before, after, dayMonth) : null;
+    }
+}
+public sealed record AssistantSoilCorrectionReviewDto(string Part, string Before, string After, IReadOnlyList<AssistantFormChoiceDto>? Choices = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DayMonth { get; init; }
+}
+public sealed record AssistantAlternativeBasisReviewDto(AssistantPlannerContextDto Planner, string FormStamp)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ScheduleStaged { get; init; }
+}
 public sealed record AssistantAlternativeShareReviewDto(AssistantPlannerContextDto Planner, string FormStamp,
     IReadOnlyList<AssistantAlternativeShareValueDto> Shares);
 public sealed record AssistantAlternativeShareValueDto(Guid ProductId, decimal Share);
@@ -125,6 +200,9 @@ public sealed record SupportAssistantAskRequestDto(
     public ProductListRecoveryScopeDto? ProductListRecovery { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? GreenSpeedCourseContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? GreenSpeedTargetContinuationId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -132,6 +210,9 @@ public sealed record SupportAssistantAskRequestDto(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? ClippingVolumeTargetContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? LeafNitrateTargetContinuationId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? PilotAccessContinuationId { get; init; }
@@ -148,6 +229,14 @@ public sealed record SupportAssistantAskRequestDto(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? FieldApplicationTargetContinuationId { get; init; }
 
+    public Guid? FixedSeasonContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SeasonBaseContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PlanProductRemovalContinuationId { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? FertilizerProgrammeContinuationId { get; init; }
 
@@ -162,6 +251,9 @@ public sealed record SupportAssistantAskRequestDto(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? LabSourceContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ProductRateContinuationId { get; init; }
 }
 
 // Current request only; never included in history or conversation logging.
@@ -175,7 +267,24 @@ public sealed record SupportAssistantLinkDto(
     string Url,
     string? Description = null,
     bool IsProductMatch = false,
-    string? ProductMatchName = null);
+    string? ProductMatchName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ProductMatchPackKeys = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProductMatchCompanyName { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ProductMatchActive { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? ProductMatchNutrientPercentageKeys { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? ProductMatchNutrientGramsPerLitreKeys { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ProductMatchVerifiedBarcode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ProductMatchLabelPackMatches { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? LabResultDate { get; init; }
+}
 
 public sealed record AssistantRemoteReviewDto(string Kind, Guid? DevicePubId);
 
@@ -198,6 +307,18 @@ public sealed record SupportAssistantAskResponseDto(
     IReadOnlyList<Guid>? EvidenceFieldIds = null,
     IReadOnlyList<AssistantLabEvidenceReferenceDto>? LabEvidence = null)
 {
+    [JsonIgnore]
+    public string? ReviewOutcome { get; init; }
+
+    [JsonIgnore]
+    public AssistantReviewReason? ReviewReason { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AmsRecords.ApplicationPlanner.ApplicationPlannerDtos.ApplicationPlanProductRateUnitChangeDto? PlannerProductRateUnit { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ProductPhotoCatalogueLookup { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AssistantSavedLabResultSourceDto>? SavedLabResults { get; init; }
 
@@ -211,10 +332,17 @@ public sealed record SupportAssistantAskResponseDto(
     public Guid? ReviewedFormId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FrozenNutrientResumeInstruction { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? MeasurementContinuationOriginFieldId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Guid? MeasurementVoiceContinuationId => GreenSpeedTargetContinuationId ?? CuttingHeightTargetContinuationId ?? ClippingVolumeTargetContinuationId;
+    public Guid? MeasurementVoiceContinuationId => GreenSpeedTargetContinuationId ?? GreenSpeedCourseContinuationId
+        ?? CuttingHeightTargetContinuationId ?? ClippingVolumeTargetContinuationId;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? GreenSpeedCourseContinuationId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? MeasurementCourseContinuationId { get; init; }
@@ -222,11 +350,17 @@ public sealed record SupportAssistantAskResponseDto(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? GreenSpeedTargetContinuationId { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsGreenSpeedBatchContinuation { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? CuttingHeightTargetContinuationId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? ClippingVolumeTargetContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? LeafNitrateTargetContinuationId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? PilotAccessContinuationId { get; init; }
@@ -236,6 +370,9 @@ public sealed record SupportAssistantAskResponseDto(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? FertilizerProgrammeContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PendingFertilizerProgrammeInput { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? RecordContinuationId { get; init; }
@@ -254,6 +391,9 @@ public sealed record SupportAssistantAskResponseDto(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? LabSourceContinuationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ProductRateContinuationId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? SnagPhotoContinuationId { get; init; }
@@ -285,6 +425,52 @@ public sealed record SupportAssistantAskResponseDto(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AwaitingUploadedLabChoice { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingSavedLabReportChoice { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingSavedWaterDeliveryAmount { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingSavedLabCourseChoice { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingFixedSeasonInput { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingSeasonBase { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingPlanProductRemovalZone { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingReportedSoilMethod { get; init; }
+    public bool AwaitingReportedSoilMlsnReading { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingReportedWaterConductivity { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingReportedWaterCation { get; init; }
+    public bool AwaitingReportedWaterAlkalinity { get; init; }
+    public bool AwaitingReportedWaterNitrateAmount { get; init; }
+    public bool AwaitingReportedWaterNitrateBasis { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? SavedLabReportChoiceNames { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantWaterReportDateReviewDto? WaterReportDateReview { get; init; }
+    public AssistantWaterReportNumberReviewDto? WaterReportNumberReview { get; init; }
+    public AssistantTurfCorrectionTimeReviewDto? ClippingCorrectionTimeReview { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantTurfCorrectionTimeReviewDto? GreenSpeedCorrectionTimeReview { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantTurfCorrectionDateReviewDto? TurfCorrectionDateReview { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantSoilCorrectionReviewDto? SoilCorrectionReview { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AssistantMlsnZoneContextDto? MlsnZoneContext { get; init; }
 
@@ -293,6 +479,9 @@ public sealed record SupportAssistantAskResponseDto(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AssistantAlternativeShareReviewDto? AlternativeShareReview { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? LinkedAreaSourceContinuationId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Guid>? DiaryEvidenceFieldIds { get; init; }
@@ -320,9 +509,15 @@ public sealed record SupportAssistantAskResponseDto(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AssistantProductSiteClarificationDto? ProductSiteClarification { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantProductSiteNameClarificationDto? ProductSiteNameClarification { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitingSurfaceBatchArea { get; init; }
 }
 
 public sealed record AssistantProductSiteClarificationDto(int Start, int Length, string Site);
+public sealed record AssistantProductSiteNameClarificationDto(int Start, int Length);
 
 public sealed record AssistantGrassObservationSourceDto(Guid FieldPubId, Guid AreaPubId, Guid? SurfacePubId,
     Guid ObservationPubId, string Mode, string Label)
@@ -361,6 +556,8 @@ public sealed record AssistantLabReportSourceDto(Guid DocumentPubId, Guid FieldP
 
 public sealed record AssistantSavedLabResultSourceDto(Guid FieldPubId, Guid ResultPubId, bool IsWater, string Label)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? LabResultDate { get; init; }
     public const string MobileSoilPage = "SavedSoilTestResult";
     public const string MobileWaterPage = "SavedWaterTestResult";
 }
@@ -375,6 +572,7 @@ public static class AssistantActionKinds
     public const string ReviewSnagLocation = "review_snag_location";
     public const string ReviewSnagPhoto = "review_snag_photo";
     public const string ReviewMeasurementCourse = "review_measurement_course";
+    public const string ReviewDiaryCorrection = "review_diary_correction";
     public const string ReviewFertilizerProgramme = "review_fertilizer_programme";
     public const string FillForm = "fill_form";
     public const string Navigate = "navigate";
@@ -387,7 +585,11 @@ public static class AssistantActionKinds
 }
 
 // Opaque, user-bound continuation. This is never an authorization grant.
-public sealed record AssistantConversationActionDto(Guid Id, string Kind, string Status, Guid? CreatedRecordPubId = null);
+public sealed record AssistantConversationActionDto(Guid Id, string Kind, string Status, Guid? CreatedRecordPubId = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantContextDto? ResumeContext { get; init; }
+}
 
 public sealed record SupportAssistantLogDto(
     Guid PubId,
@@ -442,7 +644,9 @@ public sealed record AssistantTdrChartContextDto(
 public sealed record AssistantClippingChartContextDto(
     [property: JsonRequired] DateOnly FromDayUtc,
     [property: JsonRequired] DateOnly ToDayUtc,
-    Guid? AreaPubId = null);
+    Guid? AreaPubId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Lib.Enums.Units? YieldVolumeUnit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Lib.Enums.Units? YieldAreaUnit = null);
 
 public sealed record AssistantSoilChartContextDto(
     [property: JsonRequired] IReadOnlyList<Guid> VisibleAnalytePubIds,
@@ -455,7 +659,11 @@ public sealed record AssistantIrrigationDesignContextDto(Guid SurfacePubId, IRea
 }
 
 public sealed record AssistantPlannerContextDto(int? Year = null, Guid? PlanPubId = null,
-    Guid? RevisionPubId = null, Guid? ZonePubId = null);
+    Guid? RevisionPubId = null, Guid? ZonePubId = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? FixedSeasonReviewId { get; init; }
+}
 
 // Advisory match calculated on the device. Never conveys permission or raw coordinates.
 public sealed record AssistantDeviceLocationDto(Guid NearbySurfaceId, DateTimeOffset CapturedAtUtc);

@@ -6,7 +6,7 @@ public static class AssistantProductSiteCommand
 {
     const RegexOptions ProductSiteWords = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     const string ProductSiteCommandStart = @"(?:\A|[.!?]\s+)\s*(?:(?:please|bitte)\s+)?";
-    const string ProductSiteInstructionPattern = ProductSiteCommandStart + @"(?:(?:create|prepare|erstelle|bereite)\s+[^!?]{1,300}?\s+(?:and|und)\s+)?"
+    const string ProductSiteInstructionPattern = ProductSiteCommandStart + @"(?<creation>(?:create|prepare|erstelle|bereite)\s+[^!?]{1,300}?\s+(?:and|und)\s+)?"
         + """
         (?:(?:restrict|limit)\s+(?<product>[^!?]+?)\s+to\s+|(?:make|set)\s+(?<product>[^!?]+?)\s+available\s+(?:only\s+)?(?:at|on|for)\s+|only\s+(?:allow|use)\s+(?<product>[^!?]+?)\s+(?:at|on|for)\s+|(?:allow|use)\s+(?<product>[^!?]+?)\s+only\s+(?:at|on|for)\s+|beschränk\w*\s+(?<product>[^!?]+?)\s+auf\s+|(?:mach\w*|setz\w*|verwende|erlaube)\s+(?<product>[^!?]+?)\s+(?:nur|ausschließlich)\s+(?:auf|in|für|an)\s+)(?<sites>[^!?]+?)\s*[.!]?\s*$
         """;

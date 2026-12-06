@@ -38,4 +38,29 @@ public sealed record FieldApplicationHistoryRowDto(
     string Notes, bool IsCurrent, bool IsVoided, Guid? ReplacesExecutionPubId,
     Guid? CorrectionPubId, string CorrectionReason,
     IReadOnlyList<ApplicationExecutionNutrientTotalDto> Nutrients,
-    int? PlanYear = null, Guid? PlannedApplicationPubId = null);
+    int? PlanYear = null, Guid? PlannedApplicationPubId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RecordedRateLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RecordedQuantityLabel = null)
+{
+    [JsonIgnore]
+    public string? DisplayRateUnit => FertilizerRateDefinitions.Find(RateUnit)?.Unit.ToString() ?? RecordedRateLabel;
+    [JsonIgnore]
+    public string? DisplayQuantityUnit => QuantityUnit?.ToString() ?? RecordedQuantityLabel;
+
+    public static FieldApplicationHistoryRowDto FromPlan(ApplicationExecutionHistoryRowDto row)
+    {
+        var rate = FertilizerRateDefinitions.FindRecorded(row.RateUnit);
+        var legacyLabel = rate is null && !string.IsNullOrWhiteSpace(row.RateUnit)
+            && !Enum.TryParse<FertilizerApplicationRateUnit>(row.RateUnit, out _) ? row.RateUnit : null;
+        var quantity = Enum.TryParse<FertilizerProductQuantityUnit>(row.QuantityUnit, true, out var parsed)
+            && Enum.IsDefined(parsed) ? parsed : (FertilizerProductQuantityUnit?)null;
+        var legacyQuantity = quantity is null && !string.IsNullOrWhiteSpace(row.QuantityUnit)
+            && !Enum.TryParse<FertilizerProductQuantityUnit>(row.QuantityUnit, out _) ? row.QuantityUnit : null;
+        return new(row.PubId, row.ExecutionPassPubId, row.ExecutedLocalDate, row.PlanPubId, row.PlanName,
+            row.RevisionPubId, row.RevisionNumber, row.ProductName, row.ZoneName, row.TreatedAreaM2,
+            row.ActualRate, rate?.Unit, row.ProductQuantity, quantity, row.ActualCost, null,
+            row.MachineryName, row.PassCarrierVolumeLitres, row.Notes, row.IsCurrent, row.IsVoided,
+            row.ReplacesExecutionPubId, row.CorrectionPubId, row.CorrectionReason, row.Nutrients,
+            row.PlanYear, row.PlannedApplicationPubId, legacyLabel, legacyQuantity);
+    }
+}

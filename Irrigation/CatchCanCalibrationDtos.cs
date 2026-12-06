@@ -366,8 +366,7 @@ public static class CatchCanCsvParser
                 throw new ArgumentException($"CSV row {row} has an invalid {column.Label} value.");
             parsed = (double)fraction;
         }
-        var unit = AgronomyUnitCatalog.Get(column.Unit);
-        var metres = UnitScale.ToBase(parsed, (double)unit.Factor, (double)unit.Offset);
+        var metres = AgronomyUnitCatalog.ConvertDouble(parsed, column.Unit, column.CanonicalUnit);
         return double.IsFinite(metres) ? metres
             : throw new ArgumentException($"CSV row {row} has an invalid {column.Label} value.");
     }

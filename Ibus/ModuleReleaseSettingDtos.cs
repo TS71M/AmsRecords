@@ -55,7 +55,11 @@ public static class ModuleReleaseSettingDtos
         [property: JsonPropertyName("ibuPubId")] Guid IbuPubId,
         [property: JsonPropertyName("wasGranted"), JsonRequired] bool WasGranted,
         [property: JsonPropertyName("expiresAtUtc")] DateTime? ExpiresAtUtc,
-        [property: JsonPropertyName("ibuName")] string? IbuName = null);
+        [property: JsonPropertyName("ibuName")] string? IbuName = null)
+    {
+        [JsonPropertyName("expectedTown"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ExpectedTown { get; init; }
+    }
 
     public sealed record SaveModulePilotAccessDto(
         [property: JsonPropertyName("ibus")] List<ModulePilotGrantSelectionDto> Ibus,

@@ -3,7 +3,11 @@ namespace AmsRecords.FieldMeasurements;
 public static class FieldMeasurementDtos
 {
     public sealed record MeasurementRecordingSelectionDto(Guid? AreaPubId = null, Guid? SurfacePubId = null,
-        int? Hole = null, string? AreaName = null);
+        int? Hole = null, string? AreaName = null)
+    {
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? FallbackAreaName { get; init; }
+    }
     public sealed record MeasurementRecordingAreaDto(
         [property: JsonPropertyName("areaPubId")] Guid AreaPubId,
         [property: JsonPropertyName("areaName")] string AreaName);
@@ -79,6 +83,8 @@ public static class FieldMeasurementDtos
         public string? Unit { get; init; }
         [JsonPropertyName("version"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Version { get; init; }
+        [JsonPropertyName("canonicalLitres"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public decimal? CanonicalLitres { get; init; }
     }
 
     public sealed record ClippingVolumeTimelineDto(
@@ -97,7 +103,18 @@ public static class FieldMeasurementDtos
         [property: JsonPropertyName("areaName")] string AreaName,
         [property: JsonPropertyName("holePubId")] Guid HolePubId,
         [property: JsonPropertyName("surfaceName")] string SurfaceName,
-        [property: JsonPropertyName("label")] string Label);
+        [property: JsonPropertyName("label")] string Label)
+    {
+        [JsonIgnore]
+        public string RecordingLabel
+        {
+            get
+            {
+                var prefix = AmsRecords.Surfaces.SurfaceLabelPolicy.FormatAreaLabel(AreaName, null, "Surface") + " · ";
+                return Label?.StartsWith(prefix, StringComparison.Ordinal) == true ? Label[prefix.Length..] : SurfaceName;
+            }
+        }
+    }
 
     public sealed record GreenSpeedCreateDto(
         [property: JsonPropertyName("pubId")] Guid PubId,
@@ -131,6 +148,8 @@ public static class FieldMeasurementDtos
         public string? Unit { get; init; }
         [JsonPropertyName("reviewLocation"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ReviewLocation { get; init; }
+        [JsonPropertyName("canonicalMetres"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public decimal? CanonicalMetres { get; init; }
     }
 
     public sealed record GreenSpeedTimelineDto(
@@ -139,7 +158,11 @@ public static class FieldMeasurementDtos
         [property: JsonPropertyName("unit")] string Unit,
         [property: JsonPropertyName("greenSpeedSurfaces")] IReadOnlyList<GreenSpeedSurfaceDto> GreenSpeedSurfaces,
         [property: JsonPropertyName("measurements")] IReadOnlyList<GreenSpeedDto> Measurements,
-        [property: JsonPropertyName("unitPubId")] Guid? UnitPubId = null);
+        [property: JsonPropertyName("unitPubId")] Guid? UnitPubId = null)
+    {
+        [JsonPropertyName("historyTruncated"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool HistoryTruncated { get; init; }
+    }
 
     public sealed record CuttingHeightCreateDto(
         [property: JsonPropertyName("pubId")] Guid PubId,
@@ -169,6 +192,8 @@ public static class FieldMeasurementDtos
         public Guid? UnitPubId { get; init; }
         [JsonPropertyName("unit"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Unit { get; init; }
+        [JsonPropertyName("canonicalMetres"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public decimal? CanonicalMetres { get; init; }
     }
 
     public sealed record CuttingHeightTimelineDto(

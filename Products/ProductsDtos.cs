@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using System.Globalization;
 using Lib.Constants;
 using Lib.Planning;
+using Lib.Utilities;
 using AmsRecords.Procural;
 using static AmsRecords.AppImages.AppImageDtos;
 
@@ -28,7 +30,12 @@ public static class ProductsDtos
     }
     public sealed record ProductListImportItemDto(Guid Id, ProductWebsiteImportPreviewDto Preview,
         IReadOnlyList<int> SourceRows, string? SourceUnit, Guid? CreatedProductPubId = null, string? CreatedName = null,
-        Guid? SuggestedAccountPubId = null);
+        Guid? SuggestedAccountPubId = null)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyDictionary<int, ProductListSourceReadingDto>? SourceReadings { get; init; }
+    }
+    public sealed record ProductListSourceReadingDto(string Text, bool NameSuppliedByUser);
     public sealed record ProductListRecoveryScopeDto(Guid IbuPubId, Guid? OriginFieldPubId, Guid? CatalogueFieldPubId,
         string SourceImageSha256);
     public sealed record ProductListImportPreviewDto(Guid IbuPubId, string IbuName,
@@ -105,10 +112,18 @@ public static class ProductsDtos
         [property: JsonPropertyName("supplements")] List<ProductSupplementDto> Supplements,
         [property: JsonPropertyName("labels")] List<ProductLabelDto> Labels,
         [property: JsonPropertyName("densityKgPerL")] decimal? DensityKgPerL = null,
-        IReadOnlyList<ProductAllowedFieldDto>? AllowedFields = null
+        IReadOnlyList<ProductAllowedFieldDto>? AllowedFields = null,
+        ProductHandlingDto? Handling = null
     );
 
     public sealed record ProductAllowedFieldDto(Guid PubId, string Name);
+
+    // A missing object preserves the handling saved by newer catalogue clients.
+    public sealed record ProductHandlingDto(ProductPhysicalForm PhysicalForm = ProductPhysicalForm.Unspecified,
+        ProductApplicationMethod ApplicationMethod = ProductApplicationMethod.Unspecified)
+    {
+        public bool IsValid() => Enum.IsDefined(PhysicalForm) && Enum.IsDefined(ApplicationMethod);
+    }
 
     public sealed record ProductCreateDto(
         [property: JsonPropertyName("ibuPubId")] Guid IbuPubId,
@@ -139,7 +154,8 @@ public static class ProductsDtos
         [property: JsonPropertyName("sdsUploadDt")] DateTime? SdsUploadDt = null,
         [property: JsonPropertyName("densityKgPerL")] decimal? DensityKgPerL = null,
         [property: JsonPropertyName("captureReviewToken")][param: MaxLength(MaximumCaptureReviewTokenLength)] string? CaptureReviewToken = null,
-        IReadOnlyList<Guid>? AllowedFieldPubIds = null)
+        IReadOnlyList<Guid>? AllowedFieldPubIds = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProductHandlingDto? Handling = null)
     {
         public AppImageCreateDto ImageCreateDto { get; set; } = new(null, ImageCategories.Products);
     }
@@ -174,9 +190,16 @@ public static class ProductsDtos
         [property: JsonPropertyName("sdsSize")] int? SdsSize = null,
         [property: JsonPropertyName("sdsUploadDt")] DateTime? SdsUploadDt = null,
         [property: JsonPropertyName("densityKgPerL")] decimal? DensityKgPerL = null,
-        IReadOnlyList<Guid>? AllowedFieldPubIds = null)
+        IReadOnlyList<Guid>? AllowedFieldPubIds = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProductHandlingDto? Handling = null)
     {
         public AppImageCreateDto ImageCreateDto { get; set; } = new(null, ImageCategories.Products);
+        [StringLength(64)]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? RateReviewVersion { get; set; }
+        // A reviewed source can deliberately supply the same numbers in different units.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool UseEnteredRates { get; set; }
     }
 
     public record ProductSupplierDto(
@@ -290,7 +313,7 @@ public static class ProductsDtos
         [param: Required, MaxLength(24)] string FormCode,
         [param: Required] decimal? Amount, bool IsMinimum = false,
         [param: MaxLength(24)] string? OriginalFormCode = null,
-        [param: MaxLength(40)] string? EntryUnit = null);
+        [param: MaxLength(ProductNutrientEntryUnits.MaximumCustomRatioTokenLength)] string? EntryUnit = null);
 
     public record ProductNutrientCreateDto(
         [property: JsonPropertyName("productPubId")] Guid ProductPubId,
@@ -392,8 +415,11 @@ public static class ProductsDtos
         [property: JsonPropertyName("sourceName")] string SourceName,
         [property: JsonPropertyName("amount")] decimal Amount,
         [property: JsonPropertyName("isMatched")] bool IsMatched,
-        [property: JsonPropertyName("declaredCode")] string? DeclaredCode = null
-    );
+        [property: JsonPropertyName("declaredCode")] string? DeclaredCode = null,
+        [property: JsonPropertyName("unit"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Unit = null)
+    {
+        [JsonIgnore] public string UnitLabel => Unit ?? "%";
+    }
 
     public record ProductWebsiteImportSupplementDto(
         [property: JsonPropertyName("name")] string Name,
@@ -418,23 +444,62 @@ public static class ProductsDtos
         [property: JsonPropertyName("catalogue")] ProductMatchCatalogueDto? Catalogue = null
     );
 
-    public sealed record ProductMatchCatalogueDto(string CompanyName, decimal Pack, string? PackUnit, bool Active);
+    public sealed record ProductMatchCatalogueDto(string CompanyName, decimal Pack, string? PackUnit, bool Active)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? LabelPackMatches { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyDictionary<string, decimal>? NutrientsPercentByMass { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyDictionary<string, decimal>? NutrientsGramsPerLitre { get; init; }
+    }
 
     public sealed record ProductResearchRequestDto(Guid IbuPubId, [Required, MaxLength(250)] string Name);
 
     public sealed record ProductSourceRateDto(string? SiteOrTarget, decimal? Minimum, decimal? Maximum, string Unit,
         string? SourceLocation, Guid? NumeratorUnitPubId = null, Guid? SurfaceUnitPubId = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ConvertedAmount = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConvertedUnit = null)
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConvertedUnit = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PrintedMinimum = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PrintedMaximum = null)
     {
         [JsonIgnore]
-        public decimal? ExactAmount => Minimum is decimal minimum && minimum > 0 && minimum == Maximum
-            && (ConvertedAmount ?? minimum) is > 0 and var amount && ProductCatalogueRate.IsSupported(amount)
+        public decimal? ExactAmount => TryGetExactPrintedRate(out var minimum, out var fraction)
+            && (ConvertedAmount ?? (fraction is { HasTerminatingDecimal: false } ? (decimal?)null : minimum)) is > 0 and var amount
+            && ProductCatalogueRate.IsSupported(amount)
             && NumeratorUnitPubId.GetValueOrDefault() != Guid.Empty && SurfaceUnitPubId.GetValueOrDefault() != Guid.Empty
             ? amount : null;
 
         [JsonIgnore]
         public string EntryUnit => ConvertedUnit ?? Unit;
+
+        public bool TryGetExactPrintedRate(out decimal amount, out AgronomyQuantityNumber.FractionParts? fraction)
+        {
+            fraction = null;
+            if (PrintedMinimum is null && PrintedMaximum is null)
+            {
+                amount = Minimum.GetValueOrDefault();
+                return amount > 0m && Minimum == Maximum;
+            }
+
+            if (!ProductCatalogueRate.TryReadPrintedAmount(PrintedMinimum, out amount, out var lowFraction)
+                || !ProductCatalogueRate.TryReadPrintedAmount(PrintedMaximum, out var maximum, out var highFraction)
+                || amount != maximum)
+                return false;
+            fraction = lowFraction ?? highFraction;
+            return lowFraction == highFraction
+                || (lowFraction is null || highFraction is null) && fraction is { HasTerminatingDecimal: true };
+        }
+
+        public string DisplayPrintedRate(CultureInfo culture)
+        {
+            var hasPrintedBounds = PrintedMinimum is not null || PrintedMaximum is not null;
+            var low = hasPrintedBounds ? PrintedMinimum : Minimum?.ToString(culture);
+            var high = hasPrintedBounds ? PrintedMaximum : Maximum?.ToString(culture);
+            if (low is null) return high is null ? "" : "≤" + high;
+            if (high is null) return "≥" + low;
+            return TryGetExactPrintedRate(out _, out _) ? low : $"{low}–{high}";
+        }
 
         public bool KeepsOtherRate(decimal otherRate, Guid numerator, Guid surface)
             => otherRate == 0 || (NumeratorUnitPubId == numerator && SurfaceUnitPubId == surface);
@@ -461,8 +526,22 @@ public static class ProductsDtos
         [property: JsonPropertyName("uploadedPhotoSuitableForProductImage")] bool? UploadedPhotoSuitableForProductImage = null,
         [property: JsonPropertyName("uploadedPhotoPreview")] ProductImageImportPreviewDto? UploadedPhotoPreview = null,
         [property: JsonPropertyName("captureReviewToken")] string? CaptureReviewToken = null,
-        [property: JsonPropertyName("sourceRates")] IReadOnlyList<ProductSourceRateDto>? SourceRates = null
-    );
+        [property: JsonPropertyName("sourceRates")] IReadOnlyList<ProductSourceRateDto>? SourceRates = null,
+        [property: JsonPropertyName("nutrientDeclarations"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProductWebsiteImportNutrientDto>? NutrientDeclarations = null)
+    {
+        // The legacy list is percentage-by-mass only. Older clients can safely ignore the explicit declarations.
+        [JsonIgnore] public IReadOnlyList<ProductWebsiteImportNutrientDto> NutrientRows
+            => NutrientDeclarations is { Count: > 0 } ? [.. Nutrients, .. NutrientDeclarations] : Nutrients;
+
+        public ProductWebsiteImportPreviewDto WithNutrientRows(IEnumerable<ProductWebsiteImportNutrientDto> rows)
+        {
+            var legacy = new List<ProductWebsiteImportNutrientDto>();
+            var declarations = new List<ProductWebsiteImportNutrientDto>();
+            foreach (var row in rows)
+                (row.Unit is null ? legacy : declarations).Add(row);
+            return this with { Nutrients = legacy, NutrientDeclarations = declarations.Count == 0 ? null : declarations };
+        }
+    }
 
     #endregion
 

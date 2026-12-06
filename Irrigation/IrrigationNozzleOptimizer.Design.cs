@@ -140,7 +140,7 @@ public sealed partial class IrrigationNozzleOptimizer
         var cells = new double[grid.Height, grid.Width];
         for (var i = 0; i < depth.Length; i++) cells[i / grid.Width, i % grid.Width] = depth[i];
         var simulation = new IrrigationSimulationResult(grid.GridOriginX, grid.GridOriginY, grid.CellSizeM, grid.Width, grid.Height,
-            target, depth.Min(), depth.Max(), WaterFootprint.CubicMetresFromLitres(depth.Sum() * grid.CellSizeM * grid.CellSizeM),
+            target, depth.Min(), depth.Max(), WaterFootprint.CubicMetresFromDepth(depth.Sum(), grid.CellSizeM * grid.CellSizeM),
             cells, [], [], IrrigationSimulationConfidence.ManufacturerDerived);
         var metrics = IrrigationDistributionAnalytics.Analyze(simulation, mask, new(target, .1));
         var coverage = 100d * Enumerable.Range(0, depth.Length).Count(i => mask.Cells[i] && depth[i] >= .1 * target) / mask.TargetCellCount;

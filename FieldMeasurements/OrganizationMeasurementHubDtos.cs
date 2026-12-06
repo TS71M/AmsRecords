@@ -1,4 +1,5 @@
 using AmsRecords.Ibus;
+using System.Text.Json.Serialization;
 
 namespace AmsRecords.FieldMeasurements;
 
@@ -16,5 +17,11 @@ public static class OrganizationMeasurementHubDtos
     public sealed record Reading(Guid FieldPubId, Guid RecordPubId, DateTime DateUtc, string Location,
         string MetricKey, string Metric, string? Unit, string? Method, decimal? Value, string? Text,
         Guid? AreaPubId = null, string? MethodKey = null, string? UnitKey = null,
-        string? AreaGroupCode = null, string? AreaGroupName = null);
+        string? AreaGroupCode = null, string? AreaGroupName = null)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public decimal? CanonicalMetres { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public decimal? CanonicalDailyYieldMlPerM2 { get; init; }
+    }
 }

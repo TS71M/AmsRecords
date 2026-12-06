@@ -18,19 +18,37 @@ public sealed class ApplicationJobQuantityDisplay
 
     public CatalogUnit MassUnit { get; }
     public CatalogUnit VolumeUnit { get; }
+    public CatalogUnit CarrierVolumeUnit { get; }
     public CatalogUnit AreaUnit { get; }
     public CatalogUnit NutrientMassUnit { get; }
+    public FertilizerRateDefinition? MassRate { get; }
+    public FertilizerRateDefinition? VolumeRate { get; }
 
     public ApplicationJobQuantityDisplay(CatalogUnit? mass = null, CatalogUnit? volume = null, CatalogUnit? area = null,
-        CatalogUnit? nutrientMass = null)
+        CatalogUnit? nutrientMass = null, FertilizerApplicationRateUnit? massRate = null, FertilizerApplicationRateUnit? volumeRate = null,
+        CatalogUnit? carrierVolume = null)
     {
         MassUnit = MassOptions.FirstOrDefault(unit => unit.Id == mass)?.Id ?? CatalogUnit.kg;
         VolumeUnit = VolumeOptions.FirstOrDefault(unit => unit.Id == volume)?.Id ?? CatalogUnit.l;
+        CarrierVolumeUnit = VolumeOptions.FirstOrDefault(unit => unit.Id == carrierVolume)?.Id ?? VolumeUnit;
         AreaUnit = AreaOptions.FirstOrDefault(unit => unit.Id == area)?.Id ?? CatalogUnit.m2;
         NutrientMassUnit = MassOptions.FirstOrDefault(unit => unit.Id == nutrientMass)?.Id ?? CatalogUnit.g;
+        MassRate = CompatibleRate(massRate, FertilizerProductQuantityUnit.Kilograms);
+        VolumeRate = CompatibleRate(volumeRate, FertilizerProductQuantityUnit.Litres);
     }
 
-    public static (bool Mass, bool Volume) AvailableDimensions(ApplicationPreparedPassDto job)
+    static FertilizerRateDefinition? CompatibleRate(FertilizerApplicationRateUnit? unit, FertilizerProductQuantityUnit family)
+        => FertilizerRateDefinitions.Find(unit) is { } rate && rate.QuantityUnit == family ? rate : null;
+
+    public static IReadOnlySet<FertilizerProductQuantityUnit> AvailableRateFamilies(ApplicationPreparedPassDto job)
+        => AvailableRateFamilies((job.InstructionHistory ?? []).Select(revision => revision.Recipe).Prepend(job.Recipe)
+            .SelectMany(recipe => recipe.Products));
+
+    public static IReadOnlySet<FertilizerProductQuantityUnit> AvailableRateFamilies(IEnumerable<ApplicationPreparedPassProductDto> products)
+        => products.Select(product => FertilizerRateDefinitions.FindRecorded(product.RateUnit)?.QuantityUnit)
+            .OfType<FertilizerProductQuantityUnit>().ToHashSet();
+
+    public static (bool Mass, bool Volume, bool CarrierVolume) AvailableDimensions(ApplicationPreparedPassDto job)
     {
         var recipes = (job.InstructionHistory ?? []).Select(revision => revision.Recipe).Prepend(job.Recipe).ToArray();
         var reports = job.Events.Where(report => report.EventType == ApplicationPreparedPassEventType.CloseoutRecorded).ToArray();
@@ -42,32 +60,58 @@ public sealed class ApplicationJobQuantityDisplay
         var hasWater = recipes.Any(recipe => recipe.TotalCarrierVolumeLitres > 0
                 || recipe.Loads?.Any(load => load.WaterLitres > 0) == true
                 || recipe.Steps.Any(step => step.Kind is "InitialWater" or "TopUp" && step.Amount > 0))
-            || reports.Any(report => report.ActualCarrierVolumeLitres > 0);
-        return (dimensions.Contains(UnitTypes.Mass), dimensions.Contains(UnitTypes.Volume) || hasWater);
+            || reports.Any(report => report.ActualCarrierVolumeLitres.HasValue);
+        return (dimensions.Contains(UnitTypes.Mass), dimensions.Contains(UnitTypes.Volume), hasWater);
     }
 
     public static UnitTypes? ProductUnitType(string? unit) => FindProductUnit(unit)?.Type;
 
     public string Water(decimal? litres)
-        => Quantity(litres, AgronomyUnitCatalog.Get(CatalogUnit.l), VolumeUnit, "L");
+        => Quantity(litres, AgronomyUnitCatalog.Get(CatalogUnit.l), CarrierVolumeUnit, "L");
 
     public string NutrientMass(decimal grams)
-        => Quantity(grams, AgronomyUnitCatalog.Get(CatalogUnit.g), NutrientMassUnit, "g");
+        => NutrientMass(grams, CatalogUnit.g);
+
+    public string NutrientMass(decimal amount, CatalogUnit sourceUnit)
+    {
+        var source = AgronomyUnitCatalog.Get(sourceUnit);
+        return Quantity(amount, source, NutrientMassUnit, source.DisplaySymbol);
+    }
 
     public string Area(decimal? squareMetres)
         => Quantity(squareMetres, AgronomyUnitCatalog.Get(CatalogUnit.m2), AreaUnit, "m²");
 
     public string CarrierRate(decimal litresPerHectare)
     {
-        return FormatQuantity(ApplicationCarrierRate.ConvertFromLitresPerHectare(litresPerHectare, VolumeUnit, AreaUnit),
-            $"{AgronomyUnitCatalog.Get(VolumeUnit).DisplaySymbol}/{AgronomyUnitCatalog.Get(AreaUnit).DisplaySymbol}");
+        return FormatQuantity(ApplicationCarrierRate.ConvertFromLitresPerHectare(litresPerHectare, CarrierVolumeUnit, AreaUnit),
+            $"{AgronomyUnitCatalog.Get(CarrierVolumeUnit).DisplaySymbol}/{AgronomyUnitCatalog.Get(AreaUnit).DisplaySymbol}");
     }
 
     public string Product(decimal? amount, string? unit)
+        => Product(amount, unit, convertMass: true, convertVolume: true);
+
+    public string Product(decimal? amount, string? unit, bool convertMass, bool convertVolume)
     {
         if (amount is not decimal original) return "—";
-        var product = ProductMeasurement(original, unit);
+        var product = ProductMeasurement(original, unit, convertMass, convertVolume);
         return FormatQuantity(product.Amount, ApplicationUnitLabels.Format(product.Unit));
+    }
+
+    public string ProductRate(decimal amount, string? unit)
+    {
+        var source = FertilizerRateDefinitions.FindRecorded(unit);
+        var target = source?.QuantityUnit switch
+        {
+            FertilizerProductQuantityUnit.Kilograms => MassRate,
+            FertilizerProductQuantityUnit.Litres => VolumeRate,
+            _ => null
+        };
+        if (source is not null && target is not null && source.Unit != target.Unit)
+        {
+            try { return FormatQuantity(FertilizerRateDefinitions.Convert(amount, source, target), target.Label); }
+            catch (OverflowException) { return FormatQuantity(amount, source.Label); }
+        }
+        return FormatQuantity(amount, source?.Label ?? ApplicationUnitLabels.Format(unit));
     }
 
     public (decimal Amount, string? Unit) ProductMeasurement(decimal amount, string? unit,
@@ -85,7 +129,7 @@ public sealed class ApplicationJobQuantityDisplay
     public string Step(ApplicationPreparedPassStepDto step)
         => step.Kind switch
         {
-            "InitialWater" or "TopUp" => Quantity(step.Amount, AgronomyUnitCatalog.Find(step.Unit, UnitTypes.Volume), VolumeUnit, step.Unit),
+            "InitialWater" or "TopUp" => Quantity(step.Amount, AgronomyUnitCatalog.Find(step.Unit, UnitTypes.Volume), CarrierVolumeUnit, step.Unit),
             "Apply" => Quantity(step.Amount, AgronomyUnitCatalog.Find(step.Unit, UnitTypes.Surface), AreaUnit, step.Unit),
             "AddProduct" => Product(step.Amount, step.Unit),
             _ => Quantity(step.Amount, null, default, ApplicationUnitLabels.Format(step.Unit))

@@ -1,6 +1,10 @@
 namespace AmsRecords.Assistant;
 
-public sealed record AssistantSpeechRequestDto(string Text, string? Culture = null);
+public sealed record AssistantSpeechRequestDto(string Text, string? Culture = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Voice { get; init; }
+}
 public sealed record AssistantSpeechDto(string Base64, string ContentType);
 
 public static class AssistantSpeechPolicy
@@ -8,6 +12,9 @@ public static class AssistantSpeechPolicy
     public const int MaximumCharacters = 2000;
     public const int MaximumAudioBytes = 8 * 1024 * 1024;
     public const int MaximumRequestBytes = 32768;
+    public const string Cedar = "cedar";
+    public const string Marin = "marin";
+    public static bool IsVoiceSupported(string? voice) => voice is null or Cedar or Marin;
 
     public static bool TryDecode(AssistantSpeechDto? input, out byte[] wave)
     {

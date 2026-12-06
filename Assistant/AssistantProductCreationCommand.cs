@@ -1,16 +1,64 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ams.Shared.Assistant;
 using AmsRecords.Products;
 using Lib.Enums;
+using Lib.Planning;
 using Lib.Utilities;
 
 namespace AmsRecords.Assistant;
 
 public static class AssistantProductCreationCommand
 {
-    const string Field = @"account|konto|cuenta|compte|conta|rate unit|mengeneinheit|unidad de dosis|unité de dose|unidade da dose|area unit|flächeneinheit|unidad de superficie|unité de surface|unidade de área|pack unit|packaging unit|gebindeeinheit|packungseinheit|unidad del envase|unité de conditionnement|unidade da embalagem|pack size|package size|gebindegröße|packungsgröße|tamaño del envase|taille du conditionnement|tamanho da embalagem";
+    const string NonPackagingField = @"account(?:[ \t]+number)?|konto(?:nummer)?|cuenta|compte|conta|rate unit|mengeneinheit|unidad de dosis|unité de dose|unidade da dose|area unit|flächeneinheit|unidad de superficie|unité de surface|unidade de área";
+    const string PackagingField = @"pack unit|packaging unit|gebindeeinheit|packungseinheit|unidad del envase|unité de conditionnement|unidade da embalagem|pack size|package size|gebindegröße|packungsgröße|tamaño del envase|taille du conditionnement|tamanho da embalagem";
+    const string Field = NonPackagingField + "|" + PackagingField;
     const RegexOptions Compare = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    public const string SpokenPackNumberPattern = "(?:" + AssistantSpokenNumbers.DecimalPhrasePattern + "|" + AssistantSpokenNumbers.CardinalPhrasePattern + ")";
+    const string WholePackPriceInstruction =
+        "(?:(?:correction|korrektur)\\s*[:,]\\s*)?(?<number>" + SpokenPackNumberPattern + @"|[+-]?[0-9]+(?:[.,][0-9]+)?)"
+        + @"[ \t]*(?:(?:per[ \t]+|pro[ \t]+|/[ \t]*)(?:pack(?:age)?|gebinde|packung)"
+        + @"|for[ \t]+the[ \t]+(?:whole[ \t]+)?(?:pack(?:age)?|bag|bottle)|für[ \t]+das[ \t]+(?:ganze[ \t]+)?gebinde)[.!]?";
+    public static string WholePackPriceBrowserPattern { get; } =
+        "^" + Regex.Replace(WholePackPriceInstruction, @"\(\?<\w+>", "(?:") + "$";
+    static readonly Regex WholePackPrice = new(@"\A" + WholePackPriceInstruction + @"\z",
+        Compare, TimeSpan.FromMilliseconds(100));
+
+    public static (bool Recognized, decimal? Amount) ReadWholePackPrice(string question)
+    {
+        if (question.Trim() is not { Length: > 0 and <= 80 } text) return default;
+        var match = WholePackPrice.Match(text);
+        if (!match.Success) return default;
+        var number = match.Groups["number"].Value;
+        var amount = ReadSpokenPackAmount(number) ?? ReadExactPackPrice(number);
+        return (true, amount is decimal value && ProductCataloguePack.IsSupported(value) ? value : null);
+    }
+
+    public static decimal? ReadExactPackPrice(string text) => !Regex.IsMatch(text, @"\A[1-9]\d{0,2}[.,]\d{3}\z")
+        && decimal.TryParse(text.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount)
+        && ProductCataloguePack.IsSupported(amount) ? amount : null;
     public static IReadOnlyList<string> RequiredFields { get; } = Array.AsReadOnly(new[] { "account", "rate unit", "area unit", "pack unit" });
+    public const string PhotoResumePattern = @"^(?:(?:resume|continue)\s+(?:(?:this|the|my)\s+)?product(?:\s+label)?\s+(?:setup|review)|(?:Produkteinrichtung|Produktprüfung)\s+fortsetzen)(?:\s*[,:.!]\s*(?<reply>[^\r\n]*))?$";
+    public const string LabelCatalogueQuestion = "Which catalogue company should own the new product? Give its permitted name or public ID.";
+    public const string NamedLabelCatalogueQuestion = "Which catalogue should I check for this product? Reply with its public company ID.";
+
+    public static bool IsLabelCataloguePrompt(string answer) => answer.EndsWith(LabelCatalogueQuestion, StringComparison.Ordinal)
+        || answer.EndsWith(NamedLabelCatalogueQuestion, StringComparison.Ordinal);
+    public const string LabelCatalogueReplyPattern = @"^\s*(?:for that product label\s*[,–:]?\s+use catalogue|für dieses produktetikett\s*[,–:]?\s+verwende katalog)\s+(?<company>[^?;\r\n]{1,254})\s*$";
+
+    public static string? ReadLabelCatalogueReply(string question)
+    {
+        var match = Regex.Match(question, LabelCatalogueReplyPattern, Compare);
+        var company = match.Groups["company"].Value.Trim().TrimEnd('.', '!').TrimEnd().Trim('"', '“', '”', '„').Trim();
+        return company.Length is > 0 and <= 250 ? company : null;
+    }
+
+    public static string? ReadPhotoResumeReply(string instruction)
+    {
+        if (instruction.Length > 1000) return null;
+        var match = Regex.Match(instruction.Trim(), PhotoResumePattern, Compare);
+        return match.Success ? match.Groups["reply"].Value.Trim() : null;
+    }
 
     public sealed record Choice(string Field, string Value);
 
@@ -30,7 +78,8 @@ public static class AssistantProductCreationCommand
             var match = Regex.Match(part, $@"\A(?<field>{Field})\b\s*(?:(?:to|auf)\s+|:\s*)?(?<value>.+)\z", Compare);
             if (!match.Success) return null;
             var field = match.Groups["field"].Value.ToLowerInvariant() switch {
-                "konto" or "cuenta" or "compte" or "conta" => "account",
+                var name when name.StartsWith("account", StringComparison.Ordinal) => "account",
+                "konto" or "kontonummer" or "cuenta" or "compte" or "conta" => "account",
                 "mengeneinheit" or "unidad de dosis" or "unité de dose" or "unidade da dose" => "rate unit",
                 "flächeneinheit" or "unidad de superficie" or "unité de surface" or "unidade de área" => "area unit",
                 "packaging unit" or "gebindeeinheit" or "packungseinheit" or "unidad del envase"
@@ -48,26 +97,63 @@ public static class AssistantProductCreationCommand
 
     public static (decimal Quantity, string Unit)? ReadPackSize(string value)
     {
-        var match = Regex.Match(value, @"\A(?<quantity>\d{1,12}(?:[.,]\d{1,6})?)\s*(?<unit>[\p{L}][\p{L}\d³ .-]{0,79})\z", Compare);
-        var quantity = match.Groups["quantity"].Value;
-        return match.Success && !Regex.IsMatch(quantity, @"\A[1-9]\d{0,2}[.,]\d{3}\z")
-            && decimal.TryParse(quantity.Replace(',', '.'), NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture, out var amount) && amount > 0 ? (amount, match.Groups["unit"].Value.Trim()) : null;
+        var match = Regex.Match(value, $@"\A(?<quantity>{SpokenPackNumberPattern}|\d{{1,12}}(?:[.,]\d{{1,6}})?)\s*(?<unit>[\p{{L}}][\p{{L}}\d³ .-]{{0,79}})\z", Compare);
+        if (!match.Success) return null;
+        var unit = match.Groups["unit"].Value.Trim();
+        if (Regex.IsMatch(unit, $@"\A(?:or|oder|to|bis|and|und|point|komma|{AssistantSpokenNumbers.CardinalPhrasePattern})\b", Compare))
+            return null;
+        return ReadPackQuantity(match.Groups["quantity"].Value) is { } exact ? (exact, unit) : null;
+    }
+
+    public static decimal? ReadPackQuantity(string value)
+    {
+        var amount = ReadSpokenPackAmount(value) ?? ReadExactPackPrice(value);
+        return amount is > 0 and var exact && ProductCataloguePack.IsSupported(exact) ? exact : null;
+    }
+
+    public const string PackSetupBrowserPattern =
+        @"^(?:(?:please|bitte)\s+)?(?:(?:use|set|choose|verwende|setze|wähle)\s+(?:(?:the|die)\s+)?)?"
+        + "(?:" + PackagingField + @")\b(?!.*(?:[,;]|\b(?:and|und|y|et|e)\b)\s*(?:" + NonPackagingField + @")\b)";
+
+    public static decimal? ReadSpokenPackAmount(string literal)
+    {
+        var normalized = AssistantSpokenNumbers.NormalizeDecimals(literal);
+        return normalized != literal && decimal.TryParse(normalized, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
+            CultureInfo.InvariantCulture, out var amount) ? amount : AssistantSpokenNumbers.ReadCardinalPhrase(literal);
+    }
+
+    public static string? ReadSpokenAccountNumber(string value)
+    {
+        if (value.Trim() is not { Length: > 0 and <= 160 } spoken || spoken.IndexOfAny(['\r', '\n']) >= 0) return null;
+        if (AssistantSpokenNumbers.ReadDigitSequence(spoken, maximumDigits: 12) is { } digits)
+            return digits;
+        return Regex.IsMatch(spoken, @"\A" + AssistantSpokenNumbers.CardinalPhrasePattern + @"\z", Compare)
+            ? AssistantSpokenNumbers.ReadCardinalPhrase(spoken)?.ToString(CultureInfo.InvariantCulture) : null;
     }
 
     public static ProductCreationChoiceDto[] Match(Choice request, IEnumerable<ProductCreationChoiceDto> choices)
     {
         static string Key(string text) => string.Join(' ', text.Trim().Replace('²', '2').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var value = Key(request.Value);
+        var spokenAccount = request.Field == "account" ? ReadSpokenAccountNumber(value) : null;
         if ((request.Field is "pack unit" or "rate unit") && AgronomyUnitCatalog.IsUnqualifiedDryCapacityUnit(value))
             return [];
         var options = choices.ToArray();
         var exact = options.Where(choice => {
             var label = Key(choice.Name);
-            if (choice.Id.ToString().Equals(value, StringComparison.OrdinalIgnoreCase) || label.Equals(value, StringComparison.OrdinalIgnoreCase)) return true;
+            if (choice.Id.ToString().Equals(value, StringComparison.OrdinalIgnoreCase)) return true;
+            var sameLabel = request.Field is "pack unit" or "rate unit"
+                ? AgronomyUnitCatalog.UnitLabelsEqual(label, value) : label.Equals(value, StringComparison.OrdinalIgnoreCase);
+            if (sameLabel) return true;
             var separator = request.Field == "account" ? label.IndexOf(" - ", StringComparison.Ordinal) : -1;
-            return separator > 0 && (label[..separator].Equals(value, StringComparison.OrdinalIgnoreCase)
-                || label[(separator + 3)..].Equals(value, StringComparison.OrdinalIgnoreCase));
+            if (separator < 0 && request.Field == "account" && label.EndsWith(" -", StringComparison.Ordinal))
+                return label[..^2].Equals(value, StringComparison.OrdinalIgnoreCase) || label[..^2] == spokenAccount;
+            if (separator <= 0) return false;
+            var number = label[..separator];
+            var name = label[(separator + 3)..];
+            return number.Equals(value, StringComparison.OrdinalIgnoreCase) || number == spokenAccount
+                || name.Equals(value, StringComparison.OrdinalIgnoreCase)
+                || MatchesAccountNumberAndName(value, number, name);
         }).Take(2).ToArray();
         if (exact.Length > 0 || request.Field == "account") return exact;
         var unit = request.Field == "area unit" ? AgronomyUnitCatalog.Find(value, UnitTypes.Surface)
@@ -76,12 +162,32 @@ public static class AssistantProductCreationCommand
             AgronomyUnitCatalog.Find(option.Name, unit.Type)?.Id == unit.Id).Take(2).ToArray();
     }
 
+    static bool MatchesAccountNumberAndName(string value, string number, string name)
+    {
+        if (name.Length == 0 || !value.EndsWith(" " + name, StringComparison.OrdinalIgnoreCase)) return false;
+        var prefix = value[..^(name.Length + 1)].TrimEnd().TrimEnd(',', '-', '–', '—').TrimEnd();
+        return prefix.Equals(number, StringComparison.OrdinalIgnoreCase) || ReadSpokenAccountNumber(prefix) == number;
+    }
+
+    public static bool IsNumberedAccountCaption(string value)
+    {
+        if (value.Length is 0 or > 160 || value.IndexOfAny(['?', '\r', '\n']) >= 0) return false;
+        const string digits = "(?:" + AssistantSpokenNumbers.DigitPattern + ")";
+        var match = Regex.Match(value,
+            $@"\A(?<number>[0-9]{{2,12}}|{digits}(?:[ \t]+{digits}){{1,11}}|{AssistantSpokenNumbers.CardinalPhrasePattern})(?:[ \t]*[,–—-][ \t]*|[ \t]+)\p{{L}}", Compare);
+        return match.Success && (Regex.IsMatch(match.Groups["number"].Value, @"\A[0-9]{2,12}\z")
+            || ReadSpokenAccountNumber(match.Groups["number"].Value) is { Length: >= 2 });
+    }
+
     public static Choice? ReadFollowUp(string? question, string field, IEnumerable<ProductCreationChoiceDto> options)
     {
         var value = question?.Trim().TrimEnd('.', '!').Trim();
         if (value is not { Length: > 0 and <= 160 } || value.IndexOfAny(['?', '\r', '\n']) >= 0) return null;
         var choice = new Choice(field, value);
-        return Match(choice, options).Length > 0 ? choice : null;
+        if (Match(choice, options).Length > 0) return choice;
+        var spoken = Regex.Replace(value, @"(?:,\s*|\s+)(?:please|bitte)\z", "", Compare);
+        return spoken.Length != value.Length && Match(choice with { Value = spoken }, options).Length > 0
+            ? choice with { Value = spoken } : null;
     }
 
     public static Choice? ReadUniqueFollowUp(string question, IEnumerable<(string Field, ProductCreationChoiceDto[] Options)> pending)
@@ -91,7 +197,7 @@ public static class AssistantProductCreationCommand
     }
 
     public static IReadOnlyList<Choice>? ReadFollowUpChoices(string question,
-        IEnumerable<(string Field, ProductCreationChoiceDto[] Options)> pending)
+        IEnumerable<(string Field, ProductCreationChoiceDto[] Options)> pending, bool allowUnresolvedAccountChoice = false)
     {
         var options = pending.ToDictionary(item => item.Field, item => item.Options);
         if (ReadUniqueFollowUp(question, options.Select(item => (item.Key, item.Value))) is { } single) return [single];
@@ -108,7 +214,10 @@ public static class AssistantProductCreationCommand
             if (choices.Count == 0) return null;
             foreach (var choice in choices)
             {
-                if (!options.TryGetValue(choice.Field, out var available) || Match(choice, available).Length != 1
+                var statedAccount = allowUnresolvedAccountChoice && choice.Field == "account"
+                    && (Regex.IsMatch(choice.Value, @"\A[0-9]{1,12}\z", Compare) || ReadSpokenAccountNumber(choice.Value) is not null
+                        || IsNumberedAccountCaption(choice.Value));
+                if (!options.TryGetValue(choice.Field, out var available) || !statedAccount && Match(choice, available).Length != 1
                     || answers.Any(answer => answer.Field == choice.Field)) return null;
                 answers.Add(choice);
             }

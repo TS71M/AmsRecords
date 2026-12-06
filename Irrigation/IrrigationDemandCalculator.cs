@@ -89,10 +89,9 @@ public static class IrrigationDemandCalculator
         decimal? soilMoistureDeficit = null;
         if (HasSoilMoistureBalance(input))
         {
-            soilMoistureDeficit = Math.Max(
-                0m,
-                (input.TargetVwcPercent!.Value - input.CurrentVwcPercent!.Value) / 100m *
-                input.RootZoneDepthMm!.Value);
+            var moistureDifference = AgronomyUnitCatalog.Convert(input.TargetVwcPercent!.Value - input.CurrentVwcPercent!.Value,
+                Unit.soil_percent, Unit.soil_fraction);
+            soilMoistureDeficit = Math.Max(0m, moistureDifference * input.RootZoneDepthMm!.Value);
             components.Add(Component(
                 "soil_moisture_deficit",
                 "max(0, target VWC − current VWC) × rootzone depth ÷ 100",

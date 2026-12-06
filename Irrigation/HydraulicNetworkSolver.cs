@@ -96,7 +96,27 @@ public sealed record HydraulicWarning(
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("message")] string Message,
     [property: JsonPropertyName("entityType")] string EntityType,
-    [property: JsonPropertyName("entityCode")] string EntityCode);
+    [property: JsonPropertyName("entityCode")] string EntityCode)
+{
+    public const string HeadBelowTargetPressure = "HEAD_BELOW_TARGET_PRESSURE";
+    public const string PipeVelocityThresholdExceeded = "PIPE_VELOCITY_THRESHOLD_EXCEEDED";
+
+    [JsonPropertyName("pressureDeficit")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HydraulicPressureDeficitWarning? PressureDeficit { get; init; }
+
+    [JsonPropertyName("pipeVelocity")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HydraulicPipeVelocityWarning? PipeVelocity { get; init; }
+}
+
+public sealed record HydraulicPressureDeficitWarning(
+    [property: JsonPropertyName("headName")] string HeadName,
+    [property: JsonPropertyName("deficitBar")] double DeficitBar);
+
+public sealed record HydraulicPipeVelocityWarning(
+    [property: JsonPropertyName("velocityMS")] double VelocityMS,
+    [property: JsonPropertyName("thresholdMS")] double ThresholdMS);
 
 public sealed record HydraulicHeadResult(
     [property: JsonPropertyName("nodeCode")] string NodeCode,
@@ -644,10 +664,13 @@ public static class HydraulicNetworkSolver
                      x.PerformanceStatus != HydraulicPerformanceStatuses.OnTarget))
         {
             warnings.Add(new HydraulicWarning(
-                "HEAD_BELOW_TARGET_PRESSURE",
+                HydraulicWarning.HeadBelowTargetPressure,
                 $"Head '{head.Name}' is {head.PressureDeficitBar:0.###} bar below its configured pressure target.",
                 "HEAD",
-                head.NodeCode));
+                head.NodeCode)
+            {
+                PressureDeficit = new(head.Name, head.PressureDeficitBar)
+            });
         }
 
         if (!settings.VelocityWarningThresholdMS.HasValue)
@@ -655,10 +678,13 @@ public static class HydraulicNetworkSolver
         foreach (var pipe in pipes.Where(x => x.VelocityMS > settings.VelocityWarningThresholdMS.Value))
         {
             warnings.Add(new HydraulicWarning(
-                "PIPE_VELOCITY_THRESHOLD_EXCEEDED",
+                HydraulicWarning.PipeVelocityThresholdExceeded,
                 $"Pipe '{pipe.PipeCode}' velocity {pipe.VelocityMS:0.###} m/s exceeds the configured {settings.VelocityWarningThresholdMS.Value:0.###} m/s design threshold.",
                 "PIPE",
-                pipe.PipeCode));
+                pipe.PipeCode)
+            {
+                PipeVelocity = new(pipe.VelocityMS, settings.VelocityWarningThresholdMS.Value)
+            });
         }
     }
 

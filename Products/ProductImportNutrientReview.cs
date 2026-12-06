@@ -12,7 +12,28 @@ public static class ProductImportNutrientReview
     public sealed record Resolution(List<ProductWebsiteImportNutrientDto> Nutrients, IReadOnlyDictionary<int, Issue> Issues);
 
     public static bool NeedsReview(ProductWebsiteImportNutrientDto row) =>
-        ProductNitrogenBreakdown.FormCode(row.SourceName) is null && (!row.IsMatched || row.NutrientPubId.GetValueOrDefault() == Guid.Empty);
+        ProductNitrogenBreakdown.FormCode(row.SourceName) is null && (!row.IsMatched
+            || row.NutrientPubId.GetValueOrDefault() == Guid.Empty || !TryPrepare(row, out _, out _));
+
+    public static bool TryPrepare(ProductWebsiteImportNutrientDto row, out FertilizerNutrientAnalysisBasis basis, out decimal amount)
+    {
+        var declared = ProductNutrientEntryUnits.FindDeclared(row.Unit);
+        basis = declared?.Basis ?? FertilizerNutrientAnalysisBasis.PercentByMass;
+        amount = 0;
+        return declared is not null && TryPrepare(declared, row.Amount, out amount);
+    }
+
+    public static (decimal Amount, string Unit)? StorageEquivalent(ProductWebsiteImportNutrientDto row)
+    {
+        var declared = ProductNutrientEntryUnits.FindDeclared(row.Unit);
+        if (declared is null || declared.Value == declared.Basis.ToString() || !TryPrepare(declared, row.Amount, out var amount))
+            return null;
+        return (amount, ApplicationUnitLabels.Format(declared.Basis.ToString()));
+    }
+
+    static bool TryPrepare(ProductNutrientEntryUnits.Choice declared, decimal reported, out decimal amount)
+        => ProductNutrientEntryUnits.TryConvert(declared, reported, out amount)
+            && ProductNitrogenBreakdown.FitsBasis(amount, declared.Basis);
 
     public static (string Element, decimal Amount)? Equivalent(string? code, decimal amount) => code is null ? null
         : FertilizerNutrientBasis.NormalizeCode(code).Replace('₃', '3') switch
@@ -24,7 +45,7 @@ public static class ProductImportNutrientReview
 
     public static IReadOnlyList<Choice> Choices(ProductWebsiteImportNutrientDto row, IReadOnlyList<NutrientLookupDto> catalogue)
     {
-        if (!NeedsReview(row) || row.Amount is < 0 or > 100 || decimal.Round(row.Amount, 4) != row.Amount) return [];
+        if (!NeedsReview(row) || !TryPrepare(row, out _, out _)) return [];
         var declared = ProductNitrogenBreakdown.IsTotalLabel(row.SourceName) ? "N" : row.DeclaredCode;
         if (string.IsNullOrWhiteSpace(declared)) return [];
         var code = Code(declared);
@@ -35,6 +56,7 @@ public static class ProductImportNutrientReview
             .Where(n => n.Code == code || (equivalent.HasValue && n.Code == Code(equivalent.Value.Element)))
             .OrderByDescending(n => n.Code == code).ThenBy(n => n.Nutrient.Name)
             .Select(n => new Choice(n.Nutrient, n.Code == code ? row.Amount : decimal.Round(equivalent!.Value.Amount, 4)))
+            .Where(choice => TryPrepare(row with { Amount = choice.Amount }, out _, out _))
             .ToArray();
     }
 
@@ -45,7 +67,7 @@ public static class ProductImportNutrientReview
     {
         var retained = new List<ProductWebsiteImportNutrientDto>(rows.Count);
         var issues = new Dictionary<int, Issue>();
-        var existing = rows.Where(row => row.IsMatched && row.NutrientPubId.HasValue).ToArray();
+        var existing = rows.Where(row => ProductNitrogenBreakdown.FormCode(row.SourceName) is null && !NeedsReview(row)).ToArray();
         var targets = existing.Select(row => row.NutrientPubId!.Value).ToHashSet();
         var elements = existing.Select(row => ElementKey(row.DeclaredCode)).OfType<string>().ToHashSet();
         for (var index = 0; index < rows.Count; index++)

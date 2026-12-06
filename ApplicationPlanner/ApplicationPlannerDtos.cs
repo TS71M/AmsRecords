@@ -283,7 +283,9 @@ public static class ApplicationPlannerDtos
         [property: JsonPropertyName("unitCost")] decimal UnitCost,
         [property: JsonPropertyName("inventoryQuantitySnapshot")] decimal InventoryQuantitySnapshot,
         [property: JsonPropertyName("isAvailable")] bool IsAvailable,
-        [property: JsonPropertyName("nutrients")] IReadOnlyList<ApplicationPlanProductNutrientSnapshotDto> Nutrients);
+        [property: JsonPropertyName("nutrients")] IReadOnlyList<ApplicationPlanProductNutrientSnapshotDto> Nutrients,
+        [property: JsonPropertyName("physicalForm")] ProductPhysicalForm? PhysicalForm = null,
+        [property: JsonPropertyName("applicationMethod")] ProductApplicationMethod? ApplicationMethod = null);
 
     public sealed record ApplicationPlanProductNutrientSnapshotDto(
         [property: JsonPropertyName("sourceNutrientPubId")] Guid? SourceNutrientPubId,
@@ -306,7 +308,8 @@ public static class ApplicationPlannerDtos
         [property: JsonPropertyName("skippedPlannedApplicationCount")] int SkippedPlannedApplicationCount = 0,
         [property: JsonPropertyName("plannedNutrientsComplete")] bool PlannedNutrientsComplete = false,
         [property: JsonPropertyName("appliedNutrientsComplete")] bool AppliedNutrientsComplete = false,
-        [property: JsonPropertyName("nutrientReferenceAreaM2")] decimal NutrientReferenceAreaM2 = 0m);
+        [property: JsonPropertyName("nutrientReferenceAreaM2")] decimal NutrientReferenceAreaM2 = 0m,
+        int UnmappedLinkedActuals = 0);
 
     public sealed record ApplicationNutrientPerformanceDto(
         [property: JsonPropertyName("nutrientCode")] string NutrientCode,
@@ -333,7 +336,8 @@ public static class ApplicationPlannerDtos
         [property: JsonPropertyName("nutrients")] IReadOnlyList<ApplicationNutrientPerformanceDto> Nutrients,
         [property: JsonPropertyName("plannedNutrientsComplete")] bool PlannedNutrientsComplete = false,
         [property: JsonPropertyName("appliedNutrientsComplete")] bool AppliedNutrientsComplete = false,
-        [property: JsonPropertyName("monthlyDelivery")] ApplicationPlanMonthlyDelivery.Result? MonthlyDelivery = null);
+        [property: JsonPropertyName("monthlyDelivery")] ApplicationPlanMonthlyDelivery.Result? MonthlyDelivery = null,
+        int UnmappedLinkedActuals = 0);
 
     public sealed record ApplicationPlanZoneSummaryDto(
         [property: JsonPropertyName("pubId")] Guid PubId,
@@ -387,7 +391,14 @@ public static class ApplicationPlannerDtos
 
     public sealed record ApplicationPlanSnapshotChangeDto(Guid AnnualPlanPubId, Guid RevisionPubId,
         UpdateApplicationPlanAreaSnapshotDto? Area = null, UpdateApplicationPlanProductSnapshotDto? Product = null,
-        bool PreviewOnly = true, [param: MaxLength(64)] string? ExpectedToken = null);
+        bool PreviewOnly = true, [param: MaxLength(64)] string? ExpectedToken = null)
+    {
+        public ApplicationPlanProductRateUnitChangeDto? ProductRateUnit { get; init; }
+    }
+
+    public sealed record ApplicationPlanProductRateUnitChangeDto(Guid ProductSnapshotPubId,
+        [param: MaxLength(250)] string ExpectedProductName, [param: MaxLength(80)] string? ExpectedRateUnit,
+        [param: MaxLength(80)] string RateUnit);
 
     public sealed record ApplicationPlanSnapshotChangeResultDto(string ExpectedToken, bool PreviewOnly,
         ApplicationPlanComparisonColumnDto Before, ApplicationPlanComparisonColumnDto After,
@@ -421,7 +432,9 @@ public static class ApplicationPlannerDtos
         [property: JsonPropertyName("unitCost")] decimal UnitCost,
         [property: JsonPropertyName("inventoryQuantitySnapshot")] decimal InventoryQuantitySnapshot,
         [property: JsonPropertyName("isAvailable")] bool IsAvailable,
-        [property: JsonPropertyName("nutrients")] IReadOnlyList<UpdateApplicationPlanProductNutrientSnapshotDto> Nutrients);
+        [property: JsonPropertyName("nutrients")] IReadOnlyList<UpdateApplicationPlanProductNutrientSnapshotDto> Nutrients,
+        [property: JsonPropertyName("physicalForm")] ProductPhysicalForm? PhysicalForm = null,
+        [property: JsonPropertyName("applicationMethod")] ProductApplicationMethod? ApplicationMethod = null);
 
     public sealed record UpdateApplicationPlanProductNutrientSnapshotDto(
         [property: JsonPropertyName("sourceNutrientPubId")] Guid? SourceNutrientPubId,
@@ -656,7 +669,9 @@ public static class ApplicationPlannerDtos
         IReadOnlyList<SaveApplicationPlanCalendarCellDto> Cells,
         IReadOnlyList<Guid> DeletedItemPubIds, bool PreviewOnly = false,
         IReadOnlyList<Guid>? AddedProductSnapshotPubIds = null,
-        IReadOnlyList<AmsRecords.ApplicationPlanner.SaveApplicationPlanPassDto>? Passes = null);
+        IReadOnlyList<AmsRecords.ApplicationPlanner.SaveApplicationPlanPassDto>? Passes = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? RemovedProductSnapshotPubId = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? RemovedProductSnapshotPubIds = null);
 
     public sealed record ApplicationPlanGridResultDto(ApplicationPlanCalendarDto Calendar, int SavedCount, bool PreviewOnly,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? OperationId = null);
@@ -756,7 +771,8 @@ public static class ApplicationPlannerDtos
         string BoundaryDateAction = "RequireDecision",
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         [param: MaxLength(1000)] IReadOnlyList<ApplicationPlanCloneAreaChoiceDto>? AreaChoices = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlannerNitrogenAlternativeOptionsDto? NitrogenAlternative = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlannerNitrogenAlternativeOptionsDto? NitrogenAlternative = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RequireApprovedSource = false);
 
     public sealed record ApplicationPlanCloneAreaChoiceDto(Guid ZonePubId, decimal TargetAreaM2, string AreaBasis,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -830,7 +846,8 @@ public static class ApplicationPlannerDtos
         [property: JsonPropertyName("submissionId")] Guid? SubmissionId = null,
         [property: JsonPropertyName("revisionPubId")] Guid? RevisionPubId = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ActualProductQuantity = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActualProductQuantityUnit = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActualProductQuantityUnit = null,
+        [property: JsonPropertyName("enteredRate"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EnteredApplicationRateDto? EnteredRate = null);
 
     public sealed record CorrectApplicationExecutionDto(
         Guid AnnualPlanPubId,

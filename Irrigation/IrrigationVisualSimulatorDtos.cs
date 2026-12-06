@@ -5,11 +5,8 @@ namespace AmsRecords.Irrigation;
 
 public static class IrrigationVisualSimulatorDtos
 {
-    static readonly AgronomyUnitDefinition Minute = AgronomyUnitCatalog.Get(UnitId.duration_minute);
-    static readonly AgronomyUnitDefinition Second = AgronomyUnitCatalog.Get(UnitId.duration_second);
-
     public static double RuntimeInSeconds(double minutes)
-        => UnitScale.Convert(minutes, (double)Minute.Factor, (double)Minute.Offset, (double)Second.Factor, (double)Second.Offset);
+        => AgronomyUnitCatalog.ConvertDouble(minutes, UnitId.duration_minute, UnitId.duration_second);
 
     public sealed record IrrigationSimulatorNozzleSourceDto(Guid PubId, string Label);
     public sealed record IrrigationNozzleComparisonDto(int Position, string Label, string Recorded, string Recommended, bool Matches);

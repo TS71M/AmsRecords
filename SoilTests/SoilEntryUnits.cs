@@ -1,4 +1,3 @@
-using Lib.Enums;
 using Lib.Lookups;
 using Lib.Lookups.SoilTests;
 using Lib.Utilities;
@@ -10,8 +9,7 @@ namespace AmsRecords.SoilTests;
 /// <summary>Entry units can be converted to a compatible stored unit without inventing catalogue IDs.</summary>
 public sealed class SoilEntryUnits
 {
-    static readonly UnitTypes[] Families = [UnitTypes.SoilConcentration, UnitTypes.SoilEc, UnitTypes.SoilCec, UnitTypes.SoilPercent];
-    readonly Dictionary<string, (AgronomyUnitDefinition Unit, UnitDto Base)> _displayOnly = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (AgronomyUnitDefinition Unit, UnitDto Base, decimal StoredFactor)> _displayOnly = new(StringComparer.Ordinal);
     readonly IReadOnlyList<UnitDto> _stored;
 
     public SoilEntryUnits(IReadOnlyList<UnitDto> stored)
@@ -19,28 +17,28 @@ public sealed class SoilEntryUnits
         _stored = stored;
         var choices = new List<Choice>();
         foreach (var unit in stored)
-            choices.Add(new(unit.PubId.ToString(), unit.UnitShort, unit.UnitTypePubId, unit.ConversionFactor, unit.OffSet, false));
+            choices.Add(new(unit.PubId.ToString(), unit.UnitShort, unit.UnitTypePubId, unit.ConversionFactor, unit.OffSet, false,
+                unit.SoilCatalogueFactor));
 
         foreach (var group in stored.Where(unit => unit.UnitTypePubId != Guid.Empty).GroupBy(unit => unit.UnitTypePubId))
         {
             var bases = group.Where(unit => unit.IsBase && unit.OffSet == 0m && unit.ConversionFactor > 0m).Take(2).ToArray();
             if (bases is not [var anchor]) continue;
-            var family = Families.SingleOrDefault(type => UnitTypeMatcher.Matches(anchor.UnitTypeName, type));
-            if (AgronomyUnitCatalog.FindLabUnit(anchor.UnitShort, family) is not { } baseDefinition) continue;
-            var storedIds = group.Select(unit => AgronomyUnitCatalog.FindLabUnit(unit.UnitShort, family)?.Id).ToHashSet();
-            foreach (var source in AgronomyUnitCatalog.All.Where(unit => unit.Type == family && !storedIds.Contains(unit.Id)))
+            if (anchor.StandardSoilScale is not { } baseDefinition) continue;
+            var storedIds = group.Select(unit => LabResultDisplay.SoilSource(unit.UnitShort, baseDefinition.Type)?.Id).ToHashSet();
+            foreach (var source in AgronomyUnitCatalog.All.Where(unit => unit.Type == baseDefinition.Type && !storedIds.Contains(unit.Id)))
             {
                 var key = $"catalogue:{anchor.UnitTypePubId:D}:{source.Id}";
-                choices.Add(new(key, source.DisplaySymbol, anchor.UnitTypePubId,
-                    AgronomyUnitCatalog.Convert(1m, source.Id, baseDefinition.Id) * anchor.ConversionFactor, 0m, true));
-                _displayOnly.Add(key, (source, anchor));
+                var storedFactor = AgronomyUnitCatalog.Convert(1m, source.Id, baseDefinition.Id) * anchor.ConversionFactor;
+                choices.Add(new(key, source.DisplaySymbol, anchor.UnitTypePubId, storedFactor, 0m, true, source.Factor));
+                _displayOnly.Add(key, (source, anchor, storedFactor));
             }
         }
         Choices = choices;
     }
 
     public sealed record Choice(string UnitPubId, string UnitShort, Guid UnitTypePubId,
-        decimal ConversionFactor, decimal OffSet, bool DisplayOnly);
+        decimal ConversionFactor, decimal OffSet, bool DisplayOnly, decimal? SoilCatalogueFactor = null);
 
     public IReadOnlyList<Choice> Choices { get; }
 
@@ -71,9 +69,11 @@ public sealed class SoilEntryUnits
         }
 
         var destination = _stored.FirstOrDefault(unit => unit.PubId == row.UnitPubId && unit.UnitTypePubId == expectedType) ?? source.Base;
-        if (AgronomyUnitCatalog.FindLabUnit(destination.UnitShort, source.Unit.Type) is not { } target
-            || !LabMeasurement.TryConvert(amount.Value, row.TextValue, source.Unit.Id, target.Id, out var value, out var text)
-            || !SoilReadingPrecision.CanStore(value)) return false;
+        var converted = destination.StandardSoilScale is { } target && target.Type == source.Unit.Type
+            ? LabMeasurement.TryConvert(amount.Value, row.TextValue, source.Unit.Id, target.Id, out var value, out var text)
+            : LabMeasurement.TryConvertLabScale(amount.Value, row.TextValue, source.StoredFactor, 0m,
+                destination.ConversionFactor, destination.OffSet, out value, out text);
+        if (!converted || value < 0m || !SoilReadingPrecision.CanStore(value)) return false;
         prepared = row with { Value = value, TextValue = text, UnitPubId = destination.PubId };
         return true;
     }

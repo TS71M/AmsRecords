@@ -41,18 +41,10 @@ public static class TaskAdministrationDtos
         public static bool TryReadDuration(decimal? amount, UnitId unit, out int minutes)
         {
             minutes = 0;
-            if (amount is null or < 0m
-                || !AgronomyUnitCatalog.TryConvert(amount, unit, UnitId.duration_minute, out var converted)
-                || converted is not { } canonical || canonical > MaximumDurationMinutes)
-                return false;
+            if (!AgronomyUnitCatalog.TryReadWholeMinutes(amount, unit, 0, MaximumDurationMinutes, out var wholeMinutes)
+                || !IsDurationOnStep(wholeMinutes)) return false;
 
-            var wholeMinutes = decimal.Round(canonical);
-            // A duration displayed in a larger unit can have a recurring decimal representation.
-            var tolerance = unit == UnitId.duration_minute ? 0m : .000000001m;
-            if (Math.Abs(canonical - wholeMinutes) > tolerance || !IsDurationOnStep((int)wholeMinutes))
-                return false;
-
-            minutes = (int)wholeMinutes;
+            minutes = wholeMinutes;
             return true;
         }
 
@@ -73,5 +65,9 @@ public static class TaskAdministrationDtos
     {
         [JsonPropertyName("comparableTaskPubId")]
         public Guid? ComparableTaskPubId { get; set; }
+
+        // An empty ID is the reviewed unmapped state. Null preserves existing callers.
+        [JsonPropertyName("expectedComparableTaskPubId")]
+        public Guid? ExpectedComparableTaskPubId { get; set; }
     }
 }
