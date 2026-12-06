@@ -442,7 +442,16 @@ public static class ProductsDtos
         [property: JsonPropertyName("matchReason")] string MatchReason,
         [property: JsonPropertyName("identityVerified")] bool IdentityVerified,
         [property: JsonPropertyName("catalogue")] ProductMatchCatalogueDto? Catalogue = null
-    );
+    )
+    {
+        public const string SameUploadedLabelImageReason = "Same uploaded label image";
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool SameUploadedLabelImage { get; init; }
+
+        [JsonIgnore]
+        public bool HasSameUploadedLabelImage => SameUploadedLabelImage || MatchReason == SameUploadedLabelImageReason;
+    }
 
     public sealed record ProductMatchCatalogueDto(string CompanyName, decimal Pack, string? PackUnit, bool Active)
     {

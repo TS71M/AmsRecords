@@ -282,6 +282,8 @@ public sealed record SupportAssistantLinkDto(
     public bool ProductMatchVerifiedBarcode { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? ProductMatchLabelPackMatches { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ProductMatchSameLabelPhoto { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateOnly? LabResultDate { get; init; }
 }

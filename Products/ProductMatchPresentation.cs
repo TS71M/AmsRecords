@@ -67,6 +67,7 @@ public static class ProductMatchPresentation
         + @"|" + MatchTarget + @"\s+" + PackQualifier + @"(?:" + PackSizeLabel + @"\s+(?:of|von)\s+)?"
         + @"(?<lastAmount>" + PackAmount + @")[ \t]*(?<lastUnit>" + PackUnit + @")(?:\s+(?:pack|packaging|gebinde))?"
         + @"|" + MatchTarget + @"\s+(?<sameLabelPack>with\s+(?:the\s+)?(?:same|matching)\s+(?:pack|packaging)\s+size|mit\s+(?:(?:der|einer)\s+)?(?:gleichen|passenden)\s+gebindegröße)"
+        + @"|" + MatchTarget + @"\s+(?<sameLabelPhoto>with\s+(?:the\s+)?(?:same|identical)\s+(?:label\s+)?(?:photo|image)|mit\s+(?:dem\s+)?(?:gleichen|identischen)\s+(?:etikettenfoto|etikettenbild|foto|bild))"
         + @"|" + MatchTarget + @"\s+(?:named|called|namens)\s+(?<name>""[^""\r\n]{1,160}""|[^""\r\n!?;]{1,160}?)"
         + @")(?:" + CatalogueQualifier + @")?[.!?]?$";
 
@@ -138,11 +139,14 @@ public static class ProductMatchPresentation
         var nutrientAmount = catalogueChoice.Groups["nutrientAmount"];
         var barcode = catalogueChoice.Groups["barcode"].Success;
         var sameLabelPack = catalogueChoice.Groups["sameLabelPack"].Success;
-        if (catalogueChoice.Success && (amount.Success || company.Success || status.Success || requestedName.Success || nutrientAmount.Success || barcode || sameLabelPack))
+        var sameLabelPhoto = catalogueChoice.Groups["sameLabelPhoto"].Success;
+        if (catalogueChoice.Success && (amount.Success || company.Success || status.Success || requestedName.Success || nutrientAmount.Success || barcode || sameLabelPack || sameLabelPhoto))
         {
             var eligible = barcode ? choices.Where(choice => choice.Match.IdentityVerified) : choices.AsEnumerable();
             if (sameLabelPack)
                 eligible = eligible.Where(choice => choice.Match.Catalogue?.LabelPackMatches == true);
+            if (sameLabelPhoto)
+                eligible = eligible.Where(choice => choice.Match.HasSameUploadedLabelImage);
             if (status.Success)
             {
                 var active = !status.Value.StartsWith("in", StringComparison.OrdinalIgnoreCase);
