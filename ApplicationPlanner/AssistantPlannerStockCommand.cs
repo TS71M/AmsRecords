@@ -19,6 +19,15 @@ public static class AssistantPlannerStockCommand
 
     static readonly Regex NamedCapture = new(NamedCapturePattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
+    public const string FrozenBalancePattern =
+        @"^\s*(?:(?:please|bitte)[ ,]+)?(?:set\s+(?:the\s+)?(?:frozen|captured)\s+(?:stock|inventory)(?:\s+balance)?\s+for\s+|"
+        + @"setze\s+(?:den\s+)?(?:eingefrorenen|erfassten)\s+(?:bestand|lagerbestand)\s+(?:von|für)\s+)"
+        + """(?<product>["“„][^"“”\r\n]{1,250}["“”]|[^"“”„\r\n;?]{1,250}?)\s+(?:to|auf)\s+(?<stock>"""
+        + Amount + @")[.!]?\s*$";
+
+    public static readonly Regex FrozenBalance = new(FrozenBalancePattern,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
     public static string? ReadBalance(string question)
     {
         var match = Stock.Match(question.Trim());

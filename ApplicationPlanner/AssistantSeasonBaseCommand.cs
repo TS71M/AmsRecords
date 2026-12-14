@@ -19,8 +19,9 @@ public static class AssistantSeasonBaseCommand
     const string CreationEnd = @"[.!]?\s*$";
     public const string BlankStart = "^(?:" + EnglishPlanCreation + @"blank\s+fertili[sz]er\s+plan|"
         + GermanPlanCreation + @"leeren\s+düngeplan)(?:" + PlanNameAndYear + "|(?:" + PlanYear + ")?)" + CreationEnd;
-    static readonly Regex NamedPlanCreation = new("^(?:" + EnglishPlanCreation + @"(?:new\s+|blank\s+)?fertili[sz]er\s+plan|"
-        + GermanPlanCreation + @"(?:neuen|leeren)\s+düngeplan)" + PlanNameAndYear + CreationEnd,
+    public const string NamedPlanCreationPattern = "^(?:" + EnglishPlanCreation + @"(?:new\s+|blank\s+)?fertili[sz]er\s+plan|"
+        + GermanPlanCreation + @"(?:neuen|leeren)\s+düngeplan)" + PlanNameAndYear + CreationEnd;
+    static readonly Regex NamedPlanCreation = new(NamedPlanCreationPattern,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     public static (string Name, int? Year)? ReadNamedPlanCreation(string instruction)
@@ -34,12 +35,21 @@ public static class AssistantSeasonBaseCommand
             ? (name, statedYear) : null;
     }
 
-    public const string Start = """^(?:(?:please\s+)?(?:let['’]s\s+)?(?:start|create|prepare)\s+(?:a\s+)?(?:new\s+)?fertili[sz]er\s+plan|(?:lass\s+uns\s+einen\s+neuen|(?:bitte\s+)?(?:erstelle|starte)\s+einen\s+neuen)\s+düngeplan)(?:\s+(?:for|für)\s+"""
-        + Year + """)?(?:\s+(?:erstellen|beginnen))?(?:(?:\s*[,.;]\s*(?=[^\s.!?])|\s+(?:using|from|based\s+on|mit|auf\s+(?:basis|grundlage))\s+)(?<source>[^\r\n]{1,200}))?[.!]?$""";
+    const string PlanVerbEnding = @"(?:\s+(?:erstellen|beginnen))?";
+    const string SourceClause = @"(?:\s*[,.;]\s*(?=[^\s.!?])|\s+(?:using|from|based\s+on|mit|auf\s+(?:basis|grundlage))\s+)(?<source>[^\r\n]{1,200})";
+    public const string Start = """^(?:(?:please\s+)?(?:let['’]s\s+)?(?:start|create|prepare)\s+(?:a\s+)?(?:new\s+)?fertili[sz]er\s+plan|(?:lass\s+uns\s+einen\s+neuen|(?:bitte\s+)?(?:erstelle|starte)\s+einen\s+neuen)\s+düngeplan)(?:"""
+        + PlanNameAndYear + "|(?:" + PlanYear + ")?)" + PlanVerbEnding + "(?:" + SourceClause + ")?" + CreationEnd;
 
+    public const string TargetYearReply = @"^(?:(?:target\s+year|new\s+plan\s+year|zieljahr)(?:\s*:\s*|\s+)" + Year
+        + "(?:" + SourceClause + ")?|" + Year + SourceClause + ")" + CreationEnd;
+
+    const string SourceYear = @"\s+(?:from|for|aus|von|für)\s+(?:" + Year
+        + @"|(?<previous>(?:the\s+)?previous\s+year|last\s+year|(?:dem\s+)?vorjahr))";
+    const string SourceName = @"\s+(?:named|called|namens)\s+" + ExactPlanName;
     public const string Source = """^(?:(?:(?:please\s+)?(?:as\s+(?:a|the)\s+base(?:\s+for\s+(?:the|our)\s+new\s+plan)?\s*,?\s+)?(?:(?:we|let['’]s)\s+)?(?:use|using|copy|start\s+from|based\s+on)\s+)?(?:the\s+)?(?:(?<possessivePrevious>(?:last|previous)\s+year['’]s)\s+)?(?:(?<latest>latest|most\s+recent)\s+)?approved\s+(?:fertili[sz]er\s+)?plan"""
-        + """|(?:(?:als\s+grundlage\s+)?(?:nimm|verwende|kopiere)\s+)?(?:den|dem|des)\s+(?:zuletzt\s+)?(?:genehmigten|freigegebenen)\s+(?:dünge)?plans?)(?:\s+(?:from|for|aus|von|für)\s+(?:"""
-        + Year + """|(?<previous>(?:the\s+)?previous\s+year|last\s+year|(?:dem\s+)?vorjahr)))?(?:\s+(?:named|called|namens)\s+["“„](?<name>[^"“”„\r\n]{1,120})["“”])?(?:\s+as\s+(?:a|the)\s+base(?:\s+for\s+(?:the|our)\s+new\s+plan)?)?[.!]?$""";
+        + @"|(?:(?:als\s+grundlage\s+)?(?:nimm|verwende|kopiere)\s+)?(?:den|dem|des)\s+(?:(?<latestGerman>zuletzt)\s+)?(?:genehmigten|freigegebenen)\s+(?:dünge)?plans?)"
+        + "(?:" + SourceName + SourceYear + "|(?:" + SourceYear + ")?(?:" + SourceName + ")?)"
+        + @"(?:\s+as\s+(?:a|the)\s+base(?:\s+for\s+(?:the|our)\s+new\s+plan)?)?[.!]?$";
 
     public const string ResumeLead = """(?:for\s+that\s+new\s+fertili[sz]er\s+plan|für\s+diesen\s+neuen\s+düngeplan)\s*(?:[:,]\s*|\s+)""";
     const string NewPlanName = """(?:["“„](?<name>[^"“”„\r\n]{1,120})["“”]|(?<name>[^"“”„\r\n?!;]{1,120}?))""";
@@ -59,16 +69,28 @@ public static class AssistantSeasonBaseCommand
         return suffix.Success ? (trimmed[..suffix.Index].TrimEnd(), suffix.Groups["name"].Value.Trim()) : (trimmed, null);
     }
 
-    public const string NumberedChoice = @"^(?:(?:option|auswahl)\s+(?:(?:number|nummer)\s+)?(?<number>[0-9]{1,2}|\p{L}{1,20})"
+    public const string NumberedChoice = @"^(?:(?:option|auswahl|opción|opção)\s+(?:(?:number|nummer)\s+)?(?<number>[0-9]{1,2}|\p{L}{1,20})"
         + @"|(?:(?:the|die)\s+)?(?<ordinal>[0-9]{1,2}(?:st|nd|rd|th|\.)|[\p{L}-]{1,24})\s+(?:option|one|auswahl))(?:\s*,?\s+(?:please|bitte))?[.!]?$";
     const string NamedChoice = @"^(?:(?:(?:choose|use|select|copy)\s+(?:the\s+)?plan(?:\s+(?:named|called))?|(?:nimm|verwende|wähle|kopiere)\s+(?:den\s+)?plan(?:\s+namens)?)\s+(?<offeredName>[^\r\n?!]{1,120}?)"
         + @"|(?:(?<displayedPosition>[0-9]{1,2})\.\s+)?(?<displayedName>[^\r\n?!]{1,120}?)\s+\((?<displayedYear>[0-9]{4})\))[.!]?$";
+
+    public const string ListSources = @"^\s*¿?(?<list>(?:which\s+approved\s+plans\s+can\s+i\s+use|show\s+(?:me\s+)?(?:the\s+)?approved\s+plans"
+        + @"|welche\s+freigegebenen\s+pläne\s+kann\s+ich\s+verwenden|zeige\s+(?:mir\s+)?die\s+freigegebenen\s+pläne"
+        + @"|qué\s+planes\s+aprobados\s+puedo\s+usar|quels\s+plans\s+approuvés\s+puis-je\s+utiliser"
+        + @"|que\s+planos\s+aprovados\s+posso\s+usar))\s*[.!?]?\s*$";
+
+    public const string BrowsePage = @"^\s*(?:(?:show\s+(?:me\s+)?(?:the\s+)?)?(?<nextPage>next|more)\s+approved\s+plans"
+        + @"|(?:show\s+(?:me\s+)?(?:the\s+)?)?(?<previousPage>previous)\s+approved\s+plans"
+        + @"|(?<nextPage>weitere|nächste)\s+freigegebene\s+pläne|(?<previousPage>vorherige)\s+freigegebene\s+pläne"
+        + @"|(?<nextPage>más)\s+planes\s+aprobados|(?<previousPage>planes\s+aprobados\s+anteriores)"
+        + @"|(?<nextPage>autres)\s+plans\s+approuvés|(?<previousPage>plans\s+approuvés\s+précédents)"
+        + @"|(?<nextPage>mais)\s+planos\s+aprovados|(?<previousPage>planos\s+aprovados\s+anteriores))\s*[.!?]?\s*$";
 
     public const string ShortChoice = """^(?:(?:(?:year|in|jahr|im\s+jahr)\s+)?""" + Year
         + """|(?<previous>(?:the\s+)?previous\s+year|last\s+year|(?:das\s+)?vorjahr)|(?<latest>(?:the\s+)?latest(?:\s+approved\s+plan)?|der\s+letzte\s+freigegebene\s+plan))(?:\s+["“„](?<name>[^"“”„\r\n]{1,120})["“”])?[.!]?$"""
         + "|" + NumberedChoice
         + @"|^(?:(?:use\s+)?plan[ -]id\s*[: ]\s*)?(?<planId>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})[.!]?$"
-        + "|" + NamedChoice;
+        + "|" + NamedChoice + "|" + ListSources + "|" + BrowsePage;
 
     public const string OpenCreatedPlan = """^\s*(?:(?:please\s+)?(?:open|show\s+me)\s+(?:the|this|my)\s+(?:new|copied|saved)\s+fertili[sz]er\s+plan|(?:bitte\s+)?(?:öffne|zeige(?:\s+mir)?)\s+(?:den|meinen)\s+(?:neuen|kopierten|gespeicherten)\s+düngeplan)\s*[.!?]?\s*$""";
     static readonly Regex OpenCreated = new(

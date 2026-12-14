@@ -1,8 +1,55 @@
+using System.Text.RegularExpressions;
+
 namespace AmsRecords.Assistant;
 
 // Transcription is input only. It never executes an assistant instruction.
 public sealed record AssistantAudioDto(string Base64, string ContentType);
 public sealed record AssistantTranscriptDto(string Text);
+
+public enum AssistantDialogCommand { None, Greet, End }
+
+public static class AssistantDialogCommands
+{
+    const string Salutation = @"(?:hello|hi|hey|hallo|salut|bonjour|hola|olá)";
+    public const string Greeting = "^" + Salutation + " agronomy manager$";
+    // Without a greeting, require punctuation so "Agronomy Manager settings" stays intact.
+    const string AddressPause = @"[ \t]*[,.!?;:–—-][ \t]*";
+    public const string AddressedInstruction = @"^\s*(?:" + Salutation
+        + @"[\s,]+agronomy\s+manager(?:" + AddressPause + @"|\s+)|agronomy\s+manager" + AddressPause
+        + @")(?<instruction>[\s\S]+?)\s*$";
+    const string EnglishSignoffTime = @"(?: for (?:now|today))?";
+    const string GermanSignoffTime = @"(?: für (?:jetzt|heute))?";
+    public const string Ending =
+        @"^(?:(?:ok|okay|all right|alright) )?(?:(?:thanks|thank you|please) )?(?:cancel|stop|never mind|nevermind|bye|goodbye|good bye|(?:done|all done)" + EnglishSignoffTime
+        + @"|(?:thats|that is|thatll be|that will be) (?:all|enough|it|everything)" + EnglishSignoffTime
+        + @"|(?:were|we are|im|i am) (?:done|all done|all set|finished)" + EnglishSignoffTime
+        + @"|(?:(?:you can|can you|could you) (?:please )?)?(?:stop(?: listening| recording)?|(?:cancel|stop|end|finish|exit|leave|close) (?:(?:the|this) )?(?:dialog(?:ue)?(?: mode)?|conversation|chat|voice mode))(?: now)?)(?: (?:thanks|thank you|please|bye|goodbye))?$"
+        + @"|^(?:(?:ok|okay|alles klar) )?(?:danke |bitte )?(?:abbrechen|stopp|tschüss?|auf wiedersehen|(?:(?:ich bin |wir sind )?fertig|das wars|das ist alles|das reicht)" + GermanSignoffTime
+        + @"|dialog(?:modus)? beenden|(?:(?:das|dieses) )?gespräch beenden|beende (?:bitte )?(?:(?:den )?(?:dialog(?:modus)?|chat)|(?:das |dieses )?gespräch)"
+        + @"|hör (?:bitte )?(?:jetzt )?auf(?: zuzuhören)?|(?:du kannst|kannst du) (?:bitte )?(?:jetzt )?(?:aufhören|(?:den (?:dialog(?:modus)?|chat)|das gespräch) beenden))(?: danke| bitte)?$"
+        + @"|^(?:merci )?(?:annuler|stop|terminé|cest tout(?: pour le moment| pour aujourdhui)?|arrête le dialogue|au revoir)(?: merci)?$"
+        + @"|^(?:gracias )?(?:cancelar|listo|eso es todo(?: por ahora| por hoy)?|termina el diálogo|adiós)(?: gracias)?$"
+        + @"|^(?:obrigad[oa] )?(?:cancelar|pronto|é tudo(?: por agora| por hoje)?|encerra o diálogo|tchau)(?: obrigad[oa])?$";
+
+    public static AssistantDialogCommand Read(string? transcript)
+    {
+        if (string.IsNullOrWhiteSpace(transcript) || transcript.Length > AssistantVoicePolicy.MaximumTranscriptCharacters)
+            return AssistantDialogCommand.None;
+        var words = Regex.Replace(transcript.ToLowerInvariant().Replace("'", "").Replace("’", ""),
+            @"[^\p{L}\p{N}]+", " ").Trim();
+        if (Regex.IsMatch(words, Greeting, RegexOptions.CultureInvariant)) return AssistantDialogCommand.Greet;
+        return Regex.IsMatch(words, Ending, RegexOptions.CultureInvariant) ? AssistantDialogCommand.End : AssistantDialogCommand.None;
+    }
+
+    public static string? ReadAddressedInstruction(string? transcript)
+    {
+        if (string.IsNullOrWhiteSpace(transcript) || transcript.Length > AssistantVoicePolicy.MaximumTranscriptCharacters)
+            return null;
+        var instruction = Regex.Match(transcript, AddressedInstruction,
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)).Groups["instruction"].Value.Trim();
+        return instruction.Any(char.IsLetterOrDigit) ? instruction : null;
+    }
+}
 
 public static class AssistantVoicePolicy
 {

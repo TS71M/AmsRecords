@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Lib.Planning;
 
 namespace AmsRecords.ApplicationPlanner;
 
@@ -17,10 +18,22 @@ public static class PlannerAlternativePreviewCommand
         + @"|bei welchen produkten fehlen (?:die )?preise|welche (?:preise oder gebindegrößen|preise|gebindegrößen) fehlen(?: (?:in diesem|im) vergleich)?)[.!?]?$";
     public const string StockBalance = @"^(?:(?:please|bitte)\s+)?(?:how much (?:captured )?stock (?:will|would) (?:be left|remain) after (?:this|the) alternative(?: plan| programme| program)?"
         + @"|compare (?:the )?(?:remaining|leftover) (?:captured )?stock|wie viel (?:erfasster )?lagerbestand bleibt nach (?:dieser|der) alternative(?: übrig)?|vergleich(?:e)? (?:den )?verbleibenden lagerbestand)[.!?]?$";
-    public const string PurchaseDrivers = @"^(?:(?:please|bitte)\s+)?(?:why is (?:this|the) alternative (?:cheaper|more expensive)(?: to buy)?"
+    public const string ProductSupply = @"^(?:(?:please|bitte)\s+)?(?:compare (?:stock and purchases|purchase costs|costs and stock) for (?:product\s+)?"
+        + @"|vergleich(?:e)? (?:lagerbestand und einkäufe|einkaufskosten|kosten und lagerbestand) für (?:das produkt\s+)?)"
+        + """(?<product>"[^"\r\n]{1,150}"|[“„][^“”\r\n]{1,150}[“”]|[^?!;\r\n]{1,150}?)(?:\s+in (?:(?:this|the) alternative|dieser alternative|der alternative))?[.!?]?$""";
+    static readonly Regex ProductSupplyQuestion = new(ProductSupply, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(100));
+
+    public static string? ReadProductSupply(string? question)
+    {
+        if (question is null || question.Length > 300 || PlannerAlternativeScheduleCommand.ReferencesAttachment(question)) return null;
+        var product = ProductSupplyQuestion.Match(question.Trim()).Groups["product"].Value.Trim().Trim('"', '“', '”', '„');
+        return product.Length == 0 ? null : PlanningProductNames.Key(product);
+    }
+    public const string PurchaseDrivers = @"^(?:(?:please|bitte)\s+)?(?:why is (?:(?:this|the) alternative|this|it) (?:cheaper|more expensive)(?: to buy)?" + OriginalCostReference
         + @"|what (?:drives|explains) (?:the )?(?:purchase cost difference|purchase savings)"
         + @"|which products (?:drive|explain) (?:the )?(?:purchase cost difference|purchase savings)"
-        + @"|warum ist (?:diese|die) alternative (?:im einkauf )?(?:günstiger|teurer)"
+        + @"|warum ist (?:(?:diese|die) alternative|sie|das) (?:im einkauf )?(?:günstiger|teurer)(?: als (?:der|das) original(?:plan)?)?"
         + @"|welche produkte erklären den unterschied bei den einkaufskosten)[.!?]?$";
     public const string PurchaseList = @"^(?:(?:please|bitte)\s+)?(?:what (?:do|would|will) (?:i|we) need to buy for (?:this|the) alternative"
         + @"|which products (?:would|will|does) (?:this|the) alternative buy"

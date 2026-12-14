@@ -9,12 +9,16 @@ public enum ProductListRowStatus { NeedsReview, PossibleMatch, Created, Skipped,
 public static class ProductListProgress
 {
     public const string UnavailableTranscription = "No retained transcription is available for that source row. Open the uploaded image to read it.";
-    public const string QuestionPattern = @"^(?:(?:please|bitte)\s+)?(?:how many products (?:are left to review|still need review)|what(?:['’]s| is) left (?:in|on) (?:this|the) product list|wie viele produkte (?:sind noch zu prüfen|muss ich noch prüfen)|was ist in (?:dieser|der) produktliste noch offen)[.!?]?$";
+    public const string QuestionPattern = @"^(?:(?:please|bitte)\s+)?(?:how many products (?:are left to review|still need review)|how much is left to do|what(?:['’]s| is) left (?:in|on) (?:this|the) product list|wie viele produkte (?:sind noch zu prüfen|muss ich noch prüfen)|was ist in (?:dieser|der) produktliste noch offen)[.!?]?$";
+    public const string NamedQuestionPattern = @"^(?:(?:please|bitte)\s+)?(?:(?:which products (?:are left to review|still need review|do I still need to review)|(?:show|list)(?: me)? the (?:products (?:left to review|still to review)|remaining products in (?:this|the) product list))|welche produkte (?:sind noch zu prüfen|muss ich noch prüfen))[.!?]?$";
     public const string RecoveryQuestionPattern = @"^(?:(?:please|bitte)\s+)?(?:open (?:the )?next product (?:that needs save recovery|that needs attention after saving)|öffne das nächste produkt zur speicherprüfung)[.!?]?$";
     public const string ReturnQuestionPattern = @"^(?:(?:please|bitte)\s+)?(?:(?:go back|return) to (?:the|this) (?:uploaded )?product list(?: review)?|(?:geh(?:e)? )?zurück zur (?:hochgeladenen )?produktliste)[.!?]?$";
 
     public static bool AsksForProgress(string question) => Regex.IsMatch(question.Trim(), QuestionPattern,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    public static bool AsksForNamedProgress(string question) => Regex.IsMatch(question.Trim(), NamedQuestionPattern,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     public static bool AsksForRecovery(string question) => Regex.IsMatch(question.Trim(), RecoveryQuestionPattern,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -30,6 +34,11 @@ public static class ProductListProgress
         => list.Items.Where(row => status(row) == ProductListRowStatus.NeedsReview)
             .OrderBy(SourceOrder).FirstOrDefault();
 
+    public static int OpenCount(ProductListImportPreviewDto list, Func<ProductListImportItemDto, ProductListRowStatus> status)
+        => list.Items.Count(row => IsOpen(status(row)));
+
+    static bool IsOpen(ProductListRowStatus status) => status is not (ProductListRowStatus.Created or ProductListRowStatus.Skipped);
+
     static int SourceOrder(ProductListImportItemDto row) => row.SourceRows.Count == 0 ? int.MaxValue : row.SourceRows.Min();
 
     public static ProductListRowStatus Status(ProductListImportItemDto row, bool skipped, bool savedLocally = false,
@@ -43,13 +52,19 @@ public static class ProductListProgress
     }
 
     public static string Describe(ProductListImportPreviewDto list, Func<ProductListImportItemDto, ProductListRowStatus> status,
-        Func<ProductListRowStatus, string> label)
+        Func<ProductListRowStatus, string> label, bool includeOpenNames = false)
     {
-        var counts = list.Items.GroupBy(status).ToDictionary(group => group.Key, group => group.Count());
-        var rows = Enum.GetValues<ProductListRowStatus>()
-            .Where(state => state == ProductListRowStatus.NeedsReview || counts.ContainsKey(state))
-            .Select(state => $"{counts.GetValueOrDefault(state)} · {label(state)}");
-        return string.Join("\n", rows.Prepend(list.IbuName));
+        var groups = list.Items.ToLookup(status);
+        var lines = new List<string> { list.IbuName };
+        foreach (var state in Enum.GetValues<ProductListRowStatus>())
+        {
+            var rows = groups[state].ToArray();
+            if (rows.Length == 0 && state != ProductListRowStatus.NeedsReview) continue;
+            lines.Add($"{rows.Length} · {label(state)}");
+            if (includeOpenNames && IsOpen(state))
+                lines.AddRange(rows.OrderBy(SourceOrder).Select(row => $"• {row.Preview.Name}"));
+        }
+        return string.Join("\n", lines);
     }
 
     public sealed record SourceTranscription(IReadOnlyList<string> Aliases, string Text);

@@ -8,7 +8,7 @@ public static class AssistantCalendarDates
 {
     const RegexOptions DateWords = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     static readonly Dictionary<string, int> Months = NumberedDateWords([
-        "january|januar", "february|februar", "march|märz|maerz", "april", "may|mai", "june|juni",
+        "january|januar|jänner|jaenner", "february|februar", "march|märz|maerz", "april", "may|mai", "june|juni",
         "july|juli", "august", "september", "october|oktober", "november", "december|dezember"
     ]);
     public static string MonthNames { get; } = string.Join('|', Months.Keys);
@@ -24,10 +24,11 @@ public static class AssistantCalendarDates
         "twenty seventh|siebenundzwanzigste", "twenty eighth|achtundzwanzigste", "twenty ninth|neunundzwanzigste",
         "thirtieth|dreißigste", "thirty first|einunddreißigste"
     ]);
-    static string OrdinalWordPattern(string word) => word.Replace(" ", "[- ]", StringComparison.Ordinal);
+    static string OrdinalWordPattern(string word)
+        => word.Replace(" ", "[- ]", StringComparison.Ordinal) + (word.EndsWith('e') ? "[nrs]?" : "");
     static readonly string Day = @"[0-9]{1,2}(?:st|nd|rd|th)?|(?:"
         + string.Join('|', OrdinalDays.Keys.Select(OrdinalWordPattern))
-        + @")(?:(?<=e)[nrs])?";
+        + ")";
     internal static string NamedDayMonthPattern { get; } =
         $@"(?:(?:{MonthNames})\s+(?:the\s+)?(?:{Day})|(?:the\s+)?(?:{Day})\.?\s+(?:of\s+)?(?:{MonthNames}))";
 
@@ -37,7 +38,7 @@ public static class AssistantCalendarDates
         var suffix = day is 11 or 12 or 13 ? "th" : (day % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
         var numeric = (day < 10 ? "0?" : "") + digits + "(?:" + suffix + ")?";
         var words = OrdinalDays.Where(entry => entry.Value == day).Select(entry =>
-            OrdinalWordPattern(entry.Key) + (entry.Key.EndsWith('e') ? "[nrs]?" : ""));
+            OrdinalWordPattern(entry.Key));
         return "(?:" + numeric + "|" + string.Join('|', words) + ")";
     }
     const string SpokenYearPattern = @"(?:nineteen|twenty)[ \t]+oh[ \t]+(?:one|two|three|four|five|six|seven|eight|nine)|"
@@ -51,7 +52,7 @@ public static class AssistantCalendarDates
 
     public static string DateLiteralPattern { get; } =
         $@"(?:[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}|[0-9]{{1,2}}\.[0-9]{{1,2}}\.[0-9]{{4}}"
-        + $@"|(?:(?:{MonthNames})\s+(?:the\s+)?(?:{Day})|(?:{Day})\.?\s+(?:of\s+)?(?:{MonthNames}))"
+        + $@"|{NamedDayMonthPattern}"
         + $@"(?:(?:\s*,\s*|\s+)(?:[0-9]{{2,4}}|{SpokenYearPattern}))?)";
 
     public static string NormalizeSpokenYears(string text)
@@ -118,7 +119,7 @@ public static class AssistantCalendarDates
         return new Regex($$"""
             (?<![\p{L}\d.])(?:
                 (?<month>{{MonthNames}})\s+(?:the\s+)?(?<day>{{Day}})
-                |(?<!\bgreen\s)(?<!\bhole\s)(?<!\bgrün\s)(?<!\bloch\s)(?<day>{{Day}})\.?\s+(?:of\s+)?(?<month>{{MonthNames}})
+                |(?<!\bgreen\s)(?<!\bhole\s)(?<!\bgrün\s)(?<!\bloch\s)(?:the\s+)?(?<day>{{Day}})\.?\s+(?:of\s+)?(?<month>{{MonthNames}})
             )(?:(?:\s*,\s*|\s+)(?<year>\d{2,4}))?(?![\p{L}\d]|[.,]\d)
             """, DateWords | RegexOptions.IgnorePatternWhitespace);
     }

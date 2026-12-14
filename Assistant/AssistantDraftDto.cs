@@ -18,6 +18,7 @@ public static class AssistantDraftKinds
     public const string DiaryEvent = "diary_event";
     public const string SnagReport = "snag_report";
     public const string SnagCompletion = "snag_completion";
+    public const string SnagAssignment = "snag_assignment";
     public const string Fertilizer = "fertilizer_gp";
     public const string FertilizerAlternative = "fertilizer_alternative";
     public const string FertilizerAllocation = "fertilizer_allocation";
@@ -29,6 +30,7 @@ public static class AssistantDraftKinds
     public const string FertilizerZoneChanges = "fertilizer_zone_changes";
     public const string FieldApplication = "field_application";
     public const string Product = "product";
+    public const string ProductDensity = "product_density";
     public const string ProductList = "product_list";
     public const string ProcurementOrderAction = "procurement_order_action";
     public const string SoilImport = "soil_import";
@@ -64,6 +66,8 @@ public sealed record AssistantDraftDto(
     public AssistantReportedMeasurementDto? ReportedMeasurement { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? GreenSpeedRollCount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GreenSpeedHalfLength { get; init; }
     public AssistantLeafNitrateDraftDto? LeafNitrate { get; init; }
     public AssistantDollarSpotObservationDraftDto? DollarSpotObservation { get; init; }
     public AmsRecords.Irrigation.CatchCanCalibrationDtos.CatchCanTestSaveDto? CatchCanTest { get; init; }
@@ -71,10 +75,14 @@ public sealed record AssistantDraftDto(
     public AmsRecords.Fields.FieldDiaryDtos.FieldDiaryManualEventUpsertDto? DiaryEvent { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? DiaryEventReplacementPubId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DiaryEventHasExactOccurrence { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public AssistantSnagReportDto? SnagReport { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public AssistantSnagCompletionDto? SnagCompletion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantSnagAssignmentDto? SnagAssignment { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? SnagPhotoSha256 { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -95,7 +103,12 @@ public sealed record AssistantDraftDto(
     public AssistantFieldApplicationDraftDto? FieldApplication { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AssistantProcurementOrderActionDto? ProcurementOrderAction { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssistantProductDensityReviewDto? ProductDensity { get; init; }
 }
+
+public sealed record AssistantProductDensityReviewDto(Guid ProductPubId, decimal? PreviousKgPerL, decimal ProposedKgPerL,
+    string PrintedDeclaration);
 
 public sealed record AssistantFertilizerSeasonBaseDto(Guid SourcePlanPubId, Guid SourceRevisionPubId,
     int SourceYear, int TargetYear)
@@ -110,6 +123,8 @@ public sealed record AssistantFertilizerProductAdditionDto(int Year, Guid PlanPu
     public Guid? ZonePubId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsSeasonalScheduleCapture { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SeasonalScheduleContinuationId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AssistantCatalogueStockDto? Stock { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -251,7 +266,10 @@ public sealed record AssistantFertilizerAlternativeProductDto(Guid? ProductSnaps
 public sealed record AssistantFertilizerAlternativeDraftDto(Guid PlanPubId, Guid RevisionPubId, Guid ZonePubId, int Year,
     string AlternativeName, IReadOnlyList<Guid> SourceProductSnapshotPubIds,
     IReadOnlyList<AssistantFertilizerAlternativeProductDto> Products, DateOnly? StartDate, DateOnly? EndDate,
-    int? IntervalDays, decimal? CutoffPercent, string NitrogenBasis, bool FindCheaper = false);
+    int? IntervalDays, decimal? CutoffPercent, string NitrogenBasis, bool FindCheaper = false)
+{
+    public GrowthScheduleSeason? Season { get; init; }
+}
 
 public sealed record AssistantFertilizerDraftDto(Guid PlanPubId, Guid RevisionPubId, Guid ZonePubId,
     Guid? ProductSnapshotPubId, int Year, string ProductName, DateOnly? StartDate, DateOnly? EndDate,

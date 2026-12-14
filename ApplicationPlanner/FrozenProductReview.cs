@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Lib.Utilities;
 using static AmsRecords.ApplicationPlanner.ApplicationPlannerDtos;
 
@@ -7,6 +8,40 @@ namespace AmsRecords.ApplicationPlanner;
 
 public static class FrozenProductReview
 {
+    const string HandlingSetting = @"(?<setting>physical\s+form|application\s+method|physische\s+form|anwendungsart)";
+    public const string HandlingInstructionPattern =
+        @"^\s*(?:(?:please|bitte)[ ,]+)?(?:set|change|setze|ändere)\s+(?:(?:the|die)\s+)?"
+        + HandlingSetting + @"\s+(?:for|of|für|von)\s+"
+        + """(?<product>["“„][^"“”\r\n]{1,250}["“”]|[^"“”„\r\n;?]{1,250}?)(?:\s+(?:to|auf)(?:\s+(?<value>[^\r\n;?]{1,100}?))?)?\s*[.!?]?\s*$""";
+
+    public const string HandlingReplyPattern = @"^\s*" + HandlingSetting + @"\s*:\s*";
+    const string ProductText = """["“„][^"“”\r\n]{1,250}["“”]|[^"“”„\r\n;?]{1,250}?""";
+    public const string DetailsInstructionPattern =
+        @"^\s*(?:(?:please|bitte)[ ,]+)?(?:(?:make\s+(?:(?:the\s+)?(?:frozen|captured)\s+product\s+)?"
+        + @"|(?:mache|setze)\s+(?:das\s+(?:eingefrorene|erfasste)\s+produkt\s+)?)(?<product>" + ProductText + ")"
+        + @"\s+(?:auf\s+)?(?<state>unavailable|available|nicht\s+verfügbar|verfügbar)\s+(?:in\s+this\s+draft|in\s+diesem\s+entwurf)"
+        + @"|(?:(?<rename>rename\s+(?:the\s+)?(?:frozen|captured)\s+product|benenne\s+(?:das\s+)?(?:eingefrorene|erfasste)\s+produkt)\s+"
+        + @"|(?:set|change|setze|ändere)\s+(?:(?:the|den)\s+)?(?:product\s+purpose|produktzweck)\s+(?:for|of|für|von)\s+)"
+        + "(?<detailProduct>" + ProductText + @")(?:\s+(?:to|auf|um\s+in)(?:\s+(?<value>" + ProductText + @"))?)?)\s*[.!?]?\s*$";
+
+    public const string DetailsReplyPattern = @"^\s*(?:(?<rename>product\s+name|produktname)|product\s+purpose|produktzweck)\s*:\s*"
+        + "(?<value>" + ProductText + @")?\s*[.!?]?\s*$";
+
+    public static readonly Regex DetailsInstruction = new(DetailsInstructionPattern,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    public static readonly Regex DetailsReply = new(DetailsReplyPattern,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    public const string ProductNamePrompt = "What should the captured product be called? Reply with Product name: followed by the name.";
+    public const string ProductPurposePrompt = "What is the new purpose of the captured product? Reply with Product purpose: followed by the purpose.";
+    public const string PhysicalFormPrompt = "Which physical form should I use for this captured product?";
+    public const string ApplicationMethodPrompt = "Which application method should I use for this captured product?";
+
+    public static readonly Regex HandlingInstruction = new(HandlingInstructionPattern,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
+    public static readonly Regex HandlingReply = new(HandlingReplyPattern,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
     public static string Stamp(ApplicationPlanProductSnapshotDto product, bool includePrice = true)
         => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(includePrice ? product : product with { UnitCost = 0m })));
 

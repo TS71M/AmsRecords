@@ -16,18 +16,24 @@ public sealed record AssistantApplicationPassCorrection(
     const string Digit = "(?:" + AssistantSpokenNumbers.DigitPattern + ")";
     const string Amount = @"(?:" + Cardinal + @"|[0-9]+)\s+(?:point|komma)\s+" + Digit + @"(?:\s+" + Digit + "){0,5}"
         + @"|[0-9]+(?:[.,][0-9]+)?|" + Cardinal;
-    static readonly Regex Command = new(
-        @"^\s*(?:(?:can|could|would)\s+you\s+)?(?:(?:please|bitte)\s+)?(?:"
+    public const string CommandLead = @"^\s*(?:(?:can|could|would)\s+you\s+)?(?:(?:please|bitte)\s+)?(?:"
         + @"(?:set|change|correct)\s+(?:the\s+)?(?:(?<date>application date)|(?<area>(?:actual\s+)?treated area)|(?<carrier>(?:actual\s+)?carrier volume))\s+to\s+"
-        + @"|(?:setze|ändere|korrigiere)\s+(?:bitte\s+)?(?:das\s+|die\s+)?(?:(?<date>anwendungsdatum)|(?<area>behandelte fläche)|(?<carrier>trägermenge))\s+auf\s+)"
+        + @"|(?:setze|ändere|korrigiere)\s+(?:bitte\s+)?(?:das\s+|die\s+)?(?:(?<date>anwendungsdatum)|(?<area>behandelte fläche)|(?<carrier>trägermenge))\s+auf\s+)";
+    static readonly Regex Command = new(CommandLead
         + @"(?<reading>[^\r\n;!?]+?)(?:\s+(?:because|weil)\s+(?<reason>[^\r\n]+))?\s*[.!?]?\s*$", Options);
     static readonly Regex Quantity = new(@"^(?<number>" + Amount + @")\s*(?<unit>\p{L}[\p{L}\p{N}\s²³.^-]{0,60})$", Options);
     static readonly Regex NumberOnly = new("^(?:" + Amount + ")$", Options);
-    static readonly Regex UnitReplyLead = new(@"^(?:unit|einheit|unidad|unité|unidade)(?:\s*[:,]\s*|\s+)", Options);
+    public const string UnitReplyPrefix = @"^(?:unit|einheit|unidad|unité|unidade)(?:\s*[:,]\s*|\s+)";
+    static readonly Regex UnitReplyLead = new(UnitReplyPrefix, Options);
     static readonly Regex UnitQualifier = new(@"^(?:US|UK|Imperial)$", Options);
-    static readonly Regex ReasonLead = new(
+    public const string ReasonReplyPrefix =
         @"^\s*(?:(?:please|bitte)\s+)?(?:(?:correction reason|korrekturgrund|motivo de la corrección|motif de la correction|motivo da correção)(?:\s*[:,]\s*|\s+)"
-        + @"|(?:set|change)\s+(?:the\s+)?correction reason\s+to\s+|(?:setze|ändere)\s+(?:den\s+)?korrekturgrund\s+auf\s+)", Options);
+        + @"|(?:set|change)\s+(?:the\s+)?correction reason\s+to\s+|(?:setze|ändere)\s+(?:den\s+)?korrekturgrund\s+auf\s+)";
+    static readonly Regex ReasonLead = new(ReasonReplyPrefix, Options);
+
+    public const string AreaUnitPrompt = "Which area unit did you mean? Reply with “Unit: hectares” or the unit you used.";
+    public const string CarrierUnitPrompt = "Which volume unit did you mean? Reply with “Unit: litres” or the unit you used. For gallons, specify US or Imperial.";
+    public const string ReasonPrompt = "What is the reason for this application correction? Reply with “Correction reason:” followed by the reason.";
 
     public static bool IsInstruction(string text) => text.Length <= 1200 && (Command.IsMatch(text) || ReasonLead.IsMatch(text));
 

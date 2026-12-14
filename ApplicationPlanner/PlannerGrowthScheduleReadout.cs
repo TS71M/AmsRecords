@@ -8,7 +8,7 @@ public sealed record PlannerGrowthScheduleMonth(DateOnly Month, decimal GrowthPo
     decimal RequestedNitrogen, decimal DeliveredNitrogen);
 public sealed record PlannerGrowthApplicationDate(string Pattern, string Answer);
 
-public enum PlannerGrowthReadout { MonthlyTotals, Schedule, DatesBelowCutoff, ApplicationDate, NamedMonth }
+public enum PlannerGrowthReadout { MonthlyTotals, Schedule, DatesBelowCutoff, ApplicationDate, NamedMonth, FixedDates }
 
 public static class PlannerGrowthScheduleReadout
 {
@@ -27,14 +27,23 @@ public static class PlannerGrowthScheduleReadout
     public const string MonthlyFourWeekBasis = "At 100% growth potential, {0} per application corresponds to {1} over four weeks. The interval continues across month boundaries, so an extra application date keeps its dose.";
     public const string MonthlyAnnualBasis = "The full-growth dose of {0} per application uses the original annual nitrogen total as its reference.";
     public const string ScheduleQuestion = @"^(?:(?:please|bitte)\s+)?(?:what changes in this (?:preview|programme|program|schedule)|(?:explain|summarize|summarise) this (?:application )?(?:schedule|preview)"
+        + @"|what is (?:the|our) (?:four[- ]week )?(?:nitrogen reference|nitrogen basis)(?: (?:for|in) (?:this|the) (?:programme|program|alternative))?"
+        + @"|what nitrogen (?:reference|basis) is (?:this|the) (?:programme|program|alternative) using"
+        + @"|what (?:four[- ]week (?:nitrogen )?reference|nitrogen (?:reference|basis)) (?:are we keeping|does (?:this|the) (?:programme|program|alternative) use)"
         + @"|how many (?:applications|doses) (?:will|would) (?:this|the) (?:programme|program|schedule|alternative) (?:make|apply|create)"
         + @"|how many (?:applications|(?:application )?dates) (?:are|were|will be) (?:skipped )?below (?:the )?(?:GP )?cutoff"
         + @"|was ändert sich in dieser vorschau|erkläre (?:mir )?(?:diesen zeitplan|diese vorschau)"
+        + @"|welche (?:vier[- ]wochen[- ]referenz|stickstoffreferenz) (?:gilt|verwenden wir|verwendet (?:dieses programm|diese alternative))"
         + @"|wie viele (?:anwendungen|termine) liegen unter (?:der|dem) (?:GP[- ]?)?(?:schwelle|grenzwert))[.!?]?$";
     public const string CutoffDatesQuestion = @"^(?:(?:please|bitte)\s+)?(?:which (?:application )?dates (?:are|were|will be) (?:skipped )?below (?:the )?(?:(?:GP|growth[- ]potential) )?cutoff"
         + @"|(?:list|show(?: me)?) (?:the )?(?:application )?dates below (?:the )?(?:(?:GP|growth[- ]potential) )?cutoff"
         + @"|welche (?:anwendungen|termine) liegen unter (?:der|dem) (?:GP[- ]?)?(?:schwelle|grenzwert))[.!?]?$";
     public const string SchedulePreviewRequired = "Preview applications to check the current schedule.";
+    public const string FixedDatesQuestion = @"^(?:(?:please|bitte)\s+)?(?:when are (?:the )?applications (?:planned|scheduled)|what are (?:the )?(?:planned )?application dates"
+        + @"|(?:what|which) dates (?:are|will be) (?:planned|scheduled)|(?:list|read(?: me)?|show(?: me)?) (?:the )?(?:seasonal |planned )?(?:application )?dates"
+        + @"|wann (?:sind|finden) (?:die )?anwendungen (?:geplant|statt)|welche anwendungstermine sind geplant|(?:lies|zeige) (?:mir )?(?:die )?anwendungstermine(?: vor)?)[.!?]?$";
+    public const string FixedDatesSummary = "The seasonal preview has {0} application dates.";
+    public const string EarlierMidpointAnswer = "The middle application uses {0}, the earlier of the two dates nearest the midpoint.";
     public static string NamedMonthQuestion { get; } =
         @"^(?:(?:please|bitte)\s+)?(?:how much (?:nitrogen|N) (?:does|will|would) (?:this|the) (?:programme|program|schedule|alternative) (?:deliver|apply) in"
         + @"|how many (?:applications|doses) (?:are (?:planned|scheduled)|will there be) in|(?:show me|what is) (?:the )?nitrogen (?:delivery|total) for"
@@ -62,6 +71,24 @@ public static class PlannerGrowthScheduleReadout
 
     public static bool AsksForScheduleSummary(string question) => Regex.IsMatch(question.Trim(), ScheduleQuestion,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    public static bool AsksForFixedDates(string question) => Regex.IsMatch(question.Trim(), FixedDatesQuestion,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    public static string DescribeFixedDates(PlannerGrowthSchedulePreviewDto preview, Func<string, string> translate)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var dates = preview.Entries.Select(entry => entry.Date).Order().ToArray();
+        IEnumerable<string> lines = dates.Length <= 12
+            ? dates.Select(date => date.ToString("D", culture))
+            : dates.GroupBy(date => new DateOnly(date.Year, date.Month, 1)).Select(month =>
+                $"{month.Key.ToString("Y", culture)}\n{string.Join(", ", month.Select(date => date.Day.ToString(culture)))}.");
+        var summary = string.Format(culture, translate(FixedDatesSummary), dates.Length);
+        var readout = string.Join("\n", lines.Prepend(summary).Prepend(preview.ProductName));
+        return preview.EarlierMidpointDate is { } midpoint
+            ? readout + "\n" + string.Format(culture, translate(EarlierMidpointAnswer), midpoint.ToString("D", culture))
+            : readout;
+    }
 
     public static bool AsksForCutoffDates(string question) => Regex.IsMatch(question.Trim(), CutoffDatesQuestion,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -182,20 +209,53 @@ public static class PlannerGrowthScheduleReadout
             return null;
         var title = translate("Alternative");
         var options = preview.Options;
+        if (preview.GrassNitrogenBudget is { } budget && options.Season is { } season)
+            return DescribeGrassAlternative(preview, budget, season, title, readout, translate);
         if (readout is PlannerGrowthReadout.Schedule or PlannerGrowthReadout.DatesBelowCutoff)
         {
             var dates = preview.Schedule.Entries.GroupBy(entry => entry.Date)
                 .Select(group => new ScheduleDate(group.Key, group.First().GrowthPotentialPercent,
                     group.Any(entry => entry.Rate > 0), group.All(entry => entry.BelowCutoff))).ToArray();
-            return readout == PlannerGrowthReadout.DatesBelowCutoff
-                ? DescribeCutoffDates(title, options.CutoffPercent, dates, translate)
-                : string.Join("\n", DescribeSchedule(title, options.IntervalDays, options.CutoffPercent,
-                    AlternativeNitrogen(preview.Schedule.FullGrowthNitrogenPerApplication), dates, translate));
+            if (readout == PlannerGrowthReadout.DatesBelowCutoff)
+                return DescribeCutoffDates(title, options.CutoffPercent, dates, translate);
+            var fullGrowthDose = preview.Schedule.FullGrowthNitrogenPerApplication;
+            var answer = DescribeSchedule(title, options.IntervalDays, options.CutoffPercent, AlternativeNitrogen(fullGrowthDose), dates, translate);
+            if (NitrogenBasis(options.IntervalDays, fullGrowthDose, preview.Schedule.PreservesAnnualNitrogen, translate, AlternativeNitrogen) is { } basis)
+                answer.Add(basis);
+            if (preview.Schedule.PreservesAnnualNitrogen)
+                answer.Add(string.Format(CultureInfo.CurrentCulture,
+                    translate("Annual nitrogen was {0} in the original programme and is {1} in the alternative, in grams of nitrogen per square metre."),
+                    preview.Schedule.SourceAnnualNitrogen.ToString("0.#########"), preview.Schedule.ProposedAnnualNitrogen.ToString("0.#########")));
+            return string.Join("\n", answer);
         }
         var months = ByMonth(preview.Schedule.Entries.Select(entry =>
             (entry.Date, entry.GrowthPotentialPercent, entry.Rate > 0, entry.RequestedNitrogen, entry.DeliveredNitrogen)));
         return DescribeMonthly(months, title, options.IntervalDays, options.CutoffPercent, preview.Schedule.FullGrowthNitrogenPerApplication,
             preview.Schedule.PreservesAnnualNitrogen, translate, AlternativeNitrogen);
+    }
+
+    static string DescribeGrassAlternative(PlannerNitrogenAlternativePreviewDto preview, PlannerGrassNitrogenBudgetDto budget,
+        Lib.Planning.GrowthScheduleSeason season, string title, PlannerGrowthReadout readout, Func<string, string> translate)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var options = preview.Options;
+        var window = string.Format(culture, translate("The schedule starts on {0:D} when spring GP crosses above {1}% and stops on {2:D} when autumn GP falls below {3}%."),
+            options.StartDate, FormatGrowthPotential(season.StartAtPercent), budget.StopCrossingDate, FormatGrowthPotential(season.StopBelowPercent));
+        if (readout == PlannerGrowthReadout.DatesBelowCutoff) return $"{title}\n{window}";
+        var target = string.Format(culture, translate("The grass mixture and annual GP set a nitrogen target of {0}. Retained applications supply {1}. The replacement supplies {2}."),
+            AlternativeNitrogen(budget.TargetGramsPerM2), AlternativeNitrogen(budget.RetainedGramsPerM2), AlternativeNitrogen(preview.Schedule.ProposedAnnualNitrogen));
+        if (readout == PlannerGrowthReadout.Schedule)
+        {
+            var dates = preview.Schedule.Entries.Select(entry => entry.Date).Distinct().Count();
+            var appliedDates = preview.Schedule.Entries.Where(entry => entry.Rate > 0).Select(entry => entry.Date).Distinct().Count();
+            var timing = string.Format(culture, translate(ScheduleDatesAnswer), dates, options.IntervalDays, appliedDates);
+            var dose = string.Format(culture, translate(ScheduleDoseAnswer), AlternativeNitrogen(preview.Schedule.FullGrowthNitrogenPerApplication));
+            return string.Join("\n", title, timing, window, target, dose);
+        }
+        var months = ByMonth(preview.Schedule.Entries.Select(entry =>
+            (entry.Date, entry.GrowthPotentialPercent, entry.Rate > 0, entry.RequestedNitrogen, entry.DeliveredNitrogen)));
+        return string.Join("\n", months.Select(month => DescribeMonth(month, translate, AlternativeNitrogen))
+            .Prepend(target).Prepend(window).Prepend(title));
     }
 
     static string AlternativeNitrogen(decimal value) => $"{value.ToString("0.############", CultureInfo.CurrentCulture)} g N/m²";
@@ -207,14 +267,19 @@ public static class PlannerGrowthScheduleReadout
         var timing = string.Format(culture,
             translate("Applications are scheduled every {0} days. The nitrogen dose scales with growth potential. Dates below {1} percent receive no nitrogen."),
             intervalDays, FormatGrowthPotential(cutoffPercent));
-        var dose = nitrogen(fullGrowthDose);
-        var basis = annualBasis
-            ? string.Format(culture, translate(MonthlyAnnualBasis), dose)
-            : intervalDays > 0
-                ? string.Format(culture, translate(MonthlyFourWeekBasis), dose, nitrogen(fullGrowthDose * 28m / intervalDays))
-                : null;
+        var basis = NitrogenBasis(intervalDays, fullGrowthDose, annualBasis, translate, nitrogen);
         var lines = months.Select(month => DescribeMonth(month, translate, nitrogen));
         return string.Join("\n", lines.Prepend(basis is null ? timing : $"{timing} {basis}").Prepend(title));
+    }
+
+    static string? NitrogenBasis(int intervalDays, decimal fullGrowthDose, bool annualBasis, Func<string, string> translate,
+        Func<decimal, string> nitrogen)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        return annualBasis
+            ? string.Format(culture, translate(MonthlyAnnualBasis), nitrogen(fullGrowthDose))
+            : intervalDays > 0 ? string.Format(culture, translate(MonthlyFourWeekBasis),
+                nitrogen(fullGrowthDose), nitrogen(fullGrowthDose * 28m / intervalDays)) : null;
     }
 
     static string DescribeMonth(PlannerGrowthScheduleMonth month, Func<string, string> translate, Func<decimal, string> nitrogen)
@@ -234,6 +299,9 @@ public static class PlannerGrowthScheduleReadout
         if (preview.PreviousProgramme is { IntervalDays: > 0 } previous && preview.ReplacedEntries is { } replaced)
             answer.Add(string.Format(culture, translate(ScheduleReplacementAnswer), replaced.Count, previous.IntervalDays,
                 nitrogen(previous.NitrogenAtFullGrowth * 28m / previous.IntervalDays)));
+        else if (request.FixedProgramme is null && NitrogenBasis(request.IntervalDays, request.NitrogenAtFullGrowthGramsPerM2,
+            false, translate, nitrogen) is { } basis)
+            answer.Add(basis);
         return string.Join("\n", answer);
     }
 

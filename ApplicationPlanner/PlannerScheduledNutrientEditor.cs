@@ -12,6 +12,16 @@ public sealed record PlannerScheduledNutrientEditor(string Page, Dictionary<stri
         + @"(?:(?:the\s+frozen\s+product|das\s+eingefrorene\s+produkt)\s+)?(?<product>[^\r\n;?]{1,250}?)"
         + @"\s+(?:to|auf)\s+(?<value>[^\r\n;?]{1,100}?)\s*[.!]?\s*$";
 
+    public const string DensityFollowUpPattern = @"^[ \t]*(?:(?<reference>for\s+that\s+scheduled\s+nutrient\s+review|zu\s+dieser\s+nährstoffprüfung)[ \t]*[:,][ \t]*)?"
+        + @"(?:(?:set\s+(?:that|this)\s+|setze\s+diese\s+)(?<quantity>density|dichte)\s+(?:to|auf)\s+|(?<quantity>density|dichte)[ \t]*:[ \t]*)"
+        + @"(?<value>[^\r\n;?]{1,100}?)[ \t]*[.!]?[ \t]*$";
+
+    public static readonly string DensityFollowUpBrowserPattern = Regex.Replace(DensityFollowUpPattern, @"\(\?<\w+>", "(?:");
+    static readonly Regex DensityFollowUp = new(DensityFollowUpPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
+    public static Match MatchDensityFollowUp(string question) => question.Length <= 200
+        && !PlannerAlternativeScheduleCommand.ReferencesAttachment(question) ? DensityFollowUp.Match(question) : Match.Empty;
+
     public const string RateUnitInstructionPattern =
         @"^\s*(?:(?:please|bitte)[ ,]+)?(?:set|change|update|setze|ändere|aktualisiere)\s+(?:(?:the|die)\s+)?"
         + @"(?:rate\s+unit|application\s+unit|aufwandmengeneinheit)\s+(?:for|of|für|von|des)\s+(?:(?:the|das|dem)\s+)?"
@@ -58,8 +68,8 @@ public sealed record PlannerScheduledNutrientEditor(string Page, Dictionary<stri
 
     public const string CorrectNutrientInstructionPattern =
         @"^\s*(?:(?:please|bitte)[ ,]+)?(?:set|change|correct|mark|setze|ändere|korrigiere|markiere)\s+(?:(?:the|den)\s+)?"
-        + @"(?:nutrient\s+code|nährstoff(?:\s+mit)?\s+kürzel)\s+(?<code>[\p{L}\p{N}][\p{L}\p{N}+\-]{0,19})\s+"
-        + @"(?:for|in|of|für|im)\s+(?:(?:the|das)\s+)?(?:(?:frozen|captured)\s+product|(?:eingefroren\w*|erfasst\w*)\s+produkt)\s+"
+        + @"(?:nutrient(?:\s+code)?|nährstoff(?:(?:\s+mit)?\s+kürzel)?)\s+(?<code>[\p{L}\p{N}][\p{L}\p{N}+\-]{0,19})\s+"
+        + @"(?:for|in|of|für|im)\s+(?:(?:(?:the|das)\s+)?(?:(?:frozen|captured)\s+product|(?:eingefroren\w*|erfasst\w*)\s+produkt)\s+)?"
         + @"(?<product>[^\r\n;?]{1,250}?)\s+(?:(?:to|auf)\s+(?<declaration>[^\r\n;?]{1,100}?)"
         + @"(?:\s*,?\s+(?<verifyAfterAmount>and\s+mark\s+(?:it\s+)?as\s+verified"
         + @"|und\s+markiere\s+(?:(?:ihn|es)\s+)?als\s+(?:geprüft|verifiziert|bestätigt)))?"

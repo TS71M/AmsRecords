@@ -10,7 +10,11 @@ public static class IbuEffectiveModuleAccessDtos
         [property: JsonPropertyName("canEdit")] bool CanEdit,
         [property: JsonPropertyName("canDelete")] bool CanDelete,
         [property: JsonPropertyName("isFieldEnabled")] bool IsFieldEnabled = true,
-        [property: JsonPropertyName("allowedActions")] IReadOnlyList<string>? AllowedActions = null);
+        [property: JsonPropertyName("allowedActions")] IReadOnlyList<string>? AllowedActions = null)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool IsOutsideModuleFieldScope { get; init; }
+    }
 
     public sealed record IbuEffectiveModuleAccessResponseDto(
         [property: JsonPropertyName("ibuPubId")] Guid IbuPubId,

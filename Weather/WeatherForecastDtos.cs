@@ -83,5 +83,6 @@ public static class WeatherForecastDtos
         public WeatherForecastRawHourDto? Raw { get; init; }
     }
 
-    public sealed record WeatherForecastRawHourDto(decimal? RainMm, decimal? WindMps, decimal? GustMps, decimal? PrecipitationProbabilityPct);
+    public sealed record WeatherForecastRawHourDto(decimal? RainMm, decimal? WindMps, decimal? GustMps, decimal? PrecipitationProbabilityPct,
+        decimal? TemperatureC = null);
 }

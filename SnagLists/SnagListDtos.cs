@@ -97,7 +97,16 @@ public static class SnagListDtos
         [property: JsonPropertyName("completionDate")] DateTime? CompletionDate,
         [property: JsonPropertyName("completionRemarks")] string? CompletionRemarks,
         [property: JsonPropertyName("completionDurationMinutes")] int? CompletionDurationMinutes,
-        [property: JsonPropertyName("acceptDate")] DateTime? AcceptDate);
+        [property: JsonPropertyName("acceptDate")] DateTime? AcceptDate)
+    {
+        [JsonPropertyName("expectedAssignmentReviewStamp")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ExpectedAssignmentReviewStamp { get; init; }
+
+        [JsonPropertyName("expectedVersion")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ExpectedVersion { get; init; }
+    }
 
     [method: JsonConstructor]
     public sealed record SnagListStatusDto(
@@ -111,6 +120,10 @@ public static class SnagListDtos
         [property: JsonPropertyName("expectedReviewStamp"),
             JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExpectedReviewStamp = null)
     {
+        [JsonPropertyName("expectedVersion")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ExpectedVersion { get; init; }
+
         public SnagListStatusDto(Guid? AssignedUserPubId, DateTime? AcceptDate, bool Completed, DateTime? CompletionDate,
             Guid? CompletedImagePubId, string? CompletionRemarks, int? CompletionDurationMinutes)
             : this(AssignedUserPubId, AcceptDate, Completed, CompletionDate, CompletedImagePubId, CompletionRemarks,

@@ -5,6 +5,9 @@ namespace AmsRecords.Tasks;
 
 public static class TaskAdministrationDtos
 {
+    public static string ReviewStamp(TaskDefinitionDto task) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(task)));
+
     public sealed record ComparableTaskDto(
         [property: JsonPropertyName("pubId")] Guid PubId,
         [property: JsonPropertyName("code")] string Code,

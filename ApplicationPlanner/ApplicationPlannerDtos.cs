@@ -346,8 +346,8 @@ public static class ApplicationPlannerDtos
         [property: JsonPropertyName("treatedAreaM2")] decimal TreatedAreaM2,
         [property: JsonPropertyName("notes")] string Notes,
         [property: JsonPropertyName("areas")] IReadOnlyList<ApplicationPlanZoneAreaSummaryDto> Areas,
-        [property: JsonPropertyName("nutrientTargets")] IReadOnlyList<ApplicationPlanZoneNutrientTargetDto> NutrientTargets,
-        string? TargetsEditToken = null);
+        [property: JsonIgnore] IReadOnlyList<ApplicationPlanZoneNutrientTargetDto> NutrientTargets,
+        [property: JsonIgnore] string? TargetsEditToken = null);
 
     public sealed record ApplicationPlanZoneAreaSummaryDto(
         [property: JsonPropertyName("areaPubId")] Guid AreaPubId,
@@ -460,9 +460,7 @@ public static class ApplicationPlannerDtos
         [property: JsonPropertyName("productTypeName")] string ProductTypeName,
         [property: JsonPropertyName("unitLabel")] string UnitLabel,
         [property: JsonPropertyName("plannedQuantity")] decimal PlannedQuantity,
-        [property: JsonPropertyName("annualPlanQuantity")] decimal AnnualPlanQuantity,
         [property: JsonPropertyName("inventoryOrDeliveredQuantity")] decimal InventoryOrDeliveredQuantity,
-        [property: JsonPropertyName("availableQuantity")] decimal AvailableQuantity,
         [property: JsonPropertyName("unitCost")] decimal UnitCost,
         [property: JsonPropertyName("plannedCost")] decimal PlannedCost,
         [property: JsonPropertyName("nutrients")] IReadOnlyList<AnnualProductNutrientContributionDto> Nutrients,
@@ -616,7 +614,6 @@ public static class ApplicationPlannerDtos
     public sealed record SaveAnnualProductPlanLineDto(
         [property: JsonPropertyName("productPubId")] Guid ProductPubId,
         [property: JsonPropertyName("plannedQuantity")] decimal PlannedQuantity,
-        [property: JsonPropertyName("annualPlanQuantity")] decimal AnnualPlanQuantity,
         [property: JsonPropertyName("inventoryOrDeliveredQuantity")] decimal InventoryOrDeliveredQuantity);
 
     public sealed record CreateApplicationPlanItemDto(
@@ -785,7 +782,7 @@ public static class ApplicationPlannerDtos
     public sealed record ApplicationPlanClonePreviewDto(Guid SourceRevisionPubId, int SourceRevisionNumber,
         string SourceToken, bool CanCopy, IReadOnlyList<ApplicationPlanClonePreviewRowDto> Applications,
         IReadOnlyList<ApplicationPlanCloneProductOptionDto>? Products = null,
-        IReadOnlyList<ApplicationPlanCloneAllocationPreviewDto>? Allocations = null,
+        [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<ApplicationPlanCloneAllocationPreviewDto>? Allocations = null,
         IReadOnlyList<ApplicationPlanCloneBoundaryDto>? BoundaryApplications = null,
         IReadOnlyList<ApplicationPlanCloneZonePreviewDto>? FrozenZones = null,
         IReadOnlyList<ApplicationPlanClonePassPreviewDto>? Passes = null,

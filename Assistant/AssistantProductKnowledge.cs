@@ -29,11 +29,15 @@ public static class AssistantProductKnowledge
             block bulk replacement. Never claim a capability question has changed a programme.
             """),
         Snippet("Workflow: alternative fertilizer programmes", """
-            The WebApp alternative fertilizer plan editor creates a separate same-year draft from a selected revision.
-            When the invariant is unclear, ASK whether to preserve annual nitrogen or the four-week nitrogen reference.
-            These are different constraints; never silently pick one. Annual mode balances against the intended annual
+            The WebApp alternative fertilizer plan editor and the MobileApp alternative review support a separate
+            same-year draft from a selected revision. The assistant can prepare a review in supported workflows.
+            When the nitrogen basis is unclear, ask whether to preserve annual nitrogen, preserve the four-week
+            nitrogen reference, or use the grass mixture and annual GP. Annual mode balances against the intended annual
             nitrogen of explicitly reviewed source products in one zone. Other products and zones are copied unchanged.
             Four-week mode requires an identifiable saved GP reference and can change annual totals with new dates.
+            Grass mixture and annual GP uses the captured mixture, species GP and nitrogen references to derive the
+            zone target and accounts for retained applications. It requires replacement products and both seasonal
+            GP thresholds. The captured monthly GP determines the season dates. Keep an explicitly selected basis.
             Alternatives support changed intervals and verified replacement products or explicit nitrogen-share blends.
             Shares are percentages of N, not product mass. Missing or ambiguous products and shares need review;
             never infer a nominal formulation, stock or blend. Captured GP weights dates and below-cutoff dates get zero N.

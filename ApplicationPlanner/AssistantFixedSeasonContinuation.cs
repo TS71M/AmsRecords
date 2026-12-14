@@ -1,9 +1,28 @@
 using System.Text.RegularExpressions;
+using AmsRecords.Assistant;
 
 namespace AmsRecords.ApplicationPlanner;
 
 public static class AssistantFixedSeasonContinuation
 {
+    public const string ResumeAfterCapture = "Back to the seasonal schedule: continue.";
+
+    public static SupportAssistantAskRequestDto? AfterCapture(AssistantFertilizerProductAdditionDto capture, Guid field, string culture)
+        => capture is { IsSeasonalScheduleCapture: true, SeasonalScheduleContinuationId: { } continuation } && continuation != Guid.Empty
+            ? new(ResumeAfterCapture, new(null, null, null, null, [], null, null, [], [], []),
+                new(null, null, null, [], culture), [], [],
+                new(field, Planner: new(capture.Year, capture.PlanPubId, capture.RevisionPubId)),
+                SupportedDraftKinds: [AssistantDraftKinds.FertilizerFixedSeason]) { FixedSeasonContinuationId = continuation }
+            : null;
+
+    public static AssistantDraftDto? CapturedReview(SupportAssistantAskResponseDto? response, AssistantFertilizerProductAdditionDto capture,
+        Guid field, Guid captured)
+        => captured != Guid.Empty && response is {
+            OpenDraftForReview: true, Draft: { Kind: AssistantDraftKinds.FertilizerFixedSeason, Fertilizer: { FixedProgramme: not null, Season: not null } schedule } draft
+        } && draft.Id != Guid.Empty && draft.FieldPubId == field && schedule.Year == capture.Year
+            && schedule.PlanPubId == capture.PlanPubId && schedule.RevisionPubId == capture.RevisionPubId
+            && schedule.ProductSnapshotPubId == captured && schedule.ZonePubId != Guid.Empty ? draft : null;
+
     public const string ReplyPattern = @"^(?:(?:back\s+to|for)\s+(?:the\s+)?seasonal\s+(?:schedule|programme|program)|(?:zurück\s+zum|für\s+den)\s+Saisonplan|volver\s+al\s+programa\s+de\s+la\s+temporada|retour\s+au\s+calendrier\s+de\s+la\s+saison|voltar\s+ao\s+calendário\s+da\s+época)\s*[:,]\s*(?<answer>.+)$";
     public const string ProductChangePattern = @"^(?:(?:please\s+)?(?:change|switch)\s+the\s+product\s+in\s+(?:this|the)\s+seasonal\s+(?:schedule|programme|program)\s+to"
         + @"|(?:bitte\s+)?(?:ändere|wechsle)\s+das\s+Produkt\s+in\s+diesem\s+Saisonplan\s+(?:auf|zu))\s+(?<product>[^\r\n;!?]{1,150}?)\s*[.!]?$";

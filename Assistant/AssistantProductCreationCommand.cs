@@ -15,9 +15,15 @@ public static class AssistantProductCreationCommand
     const string Field = NonPackagingField + "|" + PackagingField;
     const RegexOptions Compare = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     public const string SpokenPackNumberPattern = "(?:" + AssistantSpokenNumbers.DecimalPhrasePattern + "|" + AssistantSpokenNumbers.CardinalPhrasePattern + ")";
+    const string PackQuantityPattern = SpokenPackNumberPattern + @"|\d{1,12}(?:[.,]\d{1,6})?";
+    const string NamedPackage = @"(?:(?:please|bitte)[ \t]+)?(?:use|choose|take|verwende|wähle|nimm)[ \t]+(?:the[ \t]+|d(?:as|en|ie)[ \t]+)?"
+        + "(?<quantity>" + PackQuantityPattern + @")[- \t]+(?<unit>[\p{L}][\p{L}³ .-]{0,79}?)[- \t]+"
+        + @"(?:pack(?:age)?|bag|bottle|container|sack|beutel|flasche|kanister|gebinde|packung)[.!]?";
+    static readonly Regex NamedPackageChoice = new(@"\A" + NamedPackage + @"\z", Compare, TimeSpan.FromMilliseconds(100));
+    public const string WholePackPriceUnit = @"(?:pack(?:age)?|bag|bottle|container|sack|beutel|flasche|kanister|gebinde|packung)";
     const string WholePackPriceInstruction =
         "(?:(?:correction|korrektur)\\s*[:,]\\s*)?(?<number>" + SpokenPackNumberPattern + @"|[+-]?[0-9]+(?:[.,][0-9]+)?)"
-        + @"[ \t]*(?:(?:per[ \t]+|pro[ \t]+|/[ \t]*)(?:pack(?:age)?|gebinde|packung)"
+        + @"[ \t]*(?:(?:per[ \t]+|pro[ \t]+|/[ \t]*)" + WholePackPriceUnit
         + @"|for[ \t]+the[ \t]+(?:whole[ \t]+)?(?:pack(?:age)?|bag|bottle)|für[ \t]+das[ \t]+(?:ganze[ \t]+)?gebinde)[.!]?";
     public static string WholePackPriceBrowserPattern { get; } =
         "^" + Regex.Replace(WholePackPriceInstruction, @"\(\?<\w+>", "(?:") + "$";
@@ -68,6 +74,8 @@ public static class AssistantProductCreationCommand
         if (Regex.IsMatch(text, @"\A(?:what is missing (?:to save this product|from (?:the|this) product setup)|was fehlt (?:zum speichern dieses produkts|für die produkteinrichtung))\s*[?!.]?\z", Compare))
             return [];
         if (text.Contains('?')) return null;
+        if (NamedPackageChoice.Match(text) is { Success: true } package)
+            return [new("pack size", package.Groups["quantity"].Value + " " + package.Groups["unit"].Value)];
         text = text.TrimEnd('.', '!').TrimEnd();
         if (Regex.IsMatch(text, @"\A(?:(?:please|bitte)\s+)?(?:complete (?:the )?product setup|vervollständige (?:die )?produkteinrichtung)\z", Compare))
             return [];
@@ -97,7 +105,7 @@ public static class AssistantProductCreationCommand
 
     public static (decimal Quantity, string Unit)? ReadPackSize(string value)
     {
-        var match = Regex.Match(value, $@"\A(?<quantity>{SpokenPackNumberPattern}|\d{{1,12}}(?:[.,]\d{{1,6}})?)\s*(?<unit>[\p{{L}}][\p{{L}}\d³ .-]{{0,79}})\z", Compare);
+        var match = Regex.Match(value, $@"\A(?<quantity>{PackQuantityPattern})\s*(?<unit>[\p{{L}}][\p{{L}}\d³ .-]{{0,79}})\z", Compare);
         if (!match.Success) return null;
         var unit = match.Groups["unit"].Value.Trim();
         if (Regex.IsMatch(unit, $@"\A(?:or|oder|to|bis|and|und|point|komma|{AssistantSpokenNumbers.CardinalPhrasePattern})\b", Compare))
@@ -111,9 +119,10 @@ public static class AssistantProductCreationCommand
         return amount is > 0 and var exact && ProductCataloguePack.IsSupported(exact) ? exact : null;
     }
 
-    public const string PackSetupBrowserPattern =
+    public static string PackSetupBrowserPattern { get; } =
         @"^(?:(?:please|bitte)\s+)?(?:(?:use|set|choose|verwende|setze|wähle)\s+(?:(?:the|die)\s+)?)?"
-        + "(?:" + PackagingField + @")\b(?!.*(?:[,;]|\b(?:and|und|y|et|e)\b)\s*(?:" + NonPackagingField + @")\b)";
+        + "(?:" + PackagingField + @")\b(?!.*(?:[,;]|\b(?:and|und|y|et|e)\b)\s*(?:" + NonPackagingField + @")\b)"
+        + "|^" + Regex.Replace(NamedPackage, @"\(\?<\w+>", "(?:") + "$";
 
     public static decimal? ReadSpokenPackAmount(string literal)
     {

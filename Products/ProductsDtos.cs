@@ -197,6 +197,10 @@ public static class ProductsDtos
         [StringLength(64)]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? RateReviewVersion { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool RequireDensityBaseline { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public decimal? ExpectedDensityKgPerL { get; set; }
         // A reviewed source can deliberately supply the same numbers in different units.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool UseEnteredRates { get; set; }
@@ -457,6 +461,10 @@ public static class ProductsDtos
     {
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? LabelPackMatches { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool LabelPackAndNutrientsAgree { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool LabelNutrientsDiffer { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyDictionary<string, decimal>? NutrientsPercentByMass { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -538,6 +546,25 @@ public static class ProductsDtos
         [property: JsonPropertyName("sourceRates")] IReadOnlyList<ProductSourceRateDto>? SourceRates = null,
         [property: JsonPropertyName("nutrientDeclarations"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProductWebsiteImportNutrientDto>? NutrientDeclarations = null)
     {
+        [JsonPropertyName("suggestedHandling"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ProductHandlingDto? SuggestedHandling { get; init; }
+
+        [JsonPropertyName("suggestedDensityKgPerL"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public decimal? SuggestedDensityKgPerL { get; init; }
+
+        public ProductHandlingDto? ApplySuggestedHandling(ProductHandlingDto? current)
+        {
+            var handling = current ?? new ProductHandlingDto();
+            var suggested = SuggestedHandling is { } proposed && proposed.IsValid() ? proposed : new ProductHandlingDto();
+            var form = suggested.PhysicalForm == ProductPhysicalForm.Unspecified
+                ? ProductHandling.LegacyForm(ProductTypeName) : suggested.PhysicalForm;
+            var result = handling with {
+                PhysicalForm = handling.PhysicalForm == ProductPhysicalForm.Unspecified ? form : handling.PhysicalForm,
+                ApplicationMethod = handling.ApplicationMethod == ProductApplicationMethod.Unspecified ? suggested.ApplicationMethod : handling.ApplicationMethod
+            };
+            return result == handling ? current : result;
+        }
+
         // The legacy list is percentage-by-mass only. Older clients can safely ignore the explicit declarations.
         [JsonIgnore] public IReadOnlyList<ProductWebsiteImportNutrientDto> NutrientRows
             => NutrientDeclarations is { Count: > 0 } ? [.. Nutrients, .. NutrientDeclarations] : Nutrients;

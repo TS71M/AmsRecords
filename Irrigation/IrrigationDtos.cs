@@ -412,7 +412,8 @@ public static class IrrigationDtos
         [property: JsonPropertyName("existingSprinklerPubId")] Guid? ExistingSprinklerPubId = null,
         [property: JsonPropertyName("selectedFlex800BodyFamily")][param: MaxLength(20)] string? SelectedFlex800BodyFamily = null,
         [property: JsonPropertyName("selectedSprinklerModelPubId")] Guid? SelectedSprinklerModelPubId = null,
-        [property: JsonPropertyName("analysisRunId")] Guid? AnalysisRunId = null);
+        [property: JsonPropertyName("analysisRunId")] Guid? AnalysisRunId = null,
+        [property: JsonPropertyName("expectNewSprinkler"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ExpectNewSprinkler = false);
 
     public sealed record IrrigationPhotoAnalysisPreflightRequestDto(
         [property: JsonPropertyName("topImagePubId")] Guid TopImagePubId,

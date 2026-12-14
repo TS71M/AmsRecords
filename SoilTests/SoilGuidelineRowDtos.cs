@@ -26,7 +26,8 @@ public static class SoilGuidelineRowDtos
     );
 
     public sealed record SoilStandardAnalyteGuidelineBulkUpsertDto(
-        [property: JsonPropertyName("rows")] List<SoilStandardAnalyteGuidelineRowUpsertDto> Rows
+        [property: JsonPropertyName("rows")] List<SoilStandardAnalyteGuidelineRowUpsertDto> Rows,
+        [property: JsonPropertyName("createOnly")] bool CreateOnly = false
     );
 
     public sealed record SoilStandardAnalyteGuidelineBulkUpsertResultDto(

@@ -20,8 +20,11 @@ public sealed record AssistantSprinklerPressureCommand(string? Identifier, decim
     const string GermanReport = @"der\s+(?:(?:gerade\s+)?gemessene\s+)betriebsdruck";
     public const string RequestLeadPattern = @"^\s*(?:" + EnglishEdit + "|" + EnglishReport + "|" + GermanEdit + "|" + GermanReport + @")\b";
     public const string TargetReplyLeadPattern = @"^\s*(?:use\s+sprinkler|(?:für|nimm)\s+regner)\s+";
+    public const string SurfaceQualifierPattern = @"[ \t]+(?:on[ \t]+(?:the[ \t]+)?surface|auf[ \t]+(?:der[ \t]+)?teilfläche)[ \t]+"
+        + """(?:["“„](?<quoted>[^"“”„\r\n]{1,120})["“”]|(?<plain>[^"“”„\r\n!?;]{1,120}?))[ \t]*[.!]?[ \t]*$""";
     public const string MissingTargetPrompt = "Which sprinkler did you measure? Reply with “Use sprinkler” and its exact identifier.";
-    public const string DuplicateTargetPrompt = "Several saved sprinklers have that identifier. Open the intended surface's inventory, then reply with “Use sprinkler” and the identifier.";
+    public const string DuplicateTargetPrompt = "Several saved sprinklers have that identifier. For pressure, reply “Use sprinkler” with the identifier and “on surface” followed by the exact surface name. You can also open the intended surface's inventory before replying.";
+    public const string UnknownSurfacePrompt = "I could not match the surface to one record in this inventory. Reply with “Use sprinkler”, the identifier and “on surface” followed by the exact surface name.";
     public const string MissingUnitPrompt = "Which unit was the operating pressure measured in? Reply with the unit, such as psi or bar.";
     public const string UnitReferencePattern = @"^\s*(?:(?:operating\s+)?pressure\s+unit|druckeinheit)\s*:\s*";
     public const string UnitReplyPattern = @"^\s*(?:(?:use|in|the\s+unit\s+is|verwende|einheit\s+ist)\s+)?" + PressureUnit + @"\s*[.!]?\s*$";
@@ -39,9 +42,13 @@ public sealed record AssistantSprinklerPressureCommand(string? Identifier, decim
     static readonly Regex SprinklerReply = new(
         @"\A\s*(?:(?:use|für|nimm)\s+)?(?:sprinkler|regner)\s+(?<id>[^\r\n!?;]{1,80}?)\s*[.!]?\s*\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    static readonly Regex SurfaceQualifier = new(SurfaceQualifierPattern,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     public sealed record PressureRequest(string? Identifier, decimal Amount, AgronomyUnitDefinition? Unit)
     {
+        public string? Surface { get; init; }
+
         public AssistantSprinklerPressureCommand? Complete()
         {
             if (Unit is not { Type: UnitTypes.AirPressure } || Amount <= 0) return null;
@@ -74,8 +81,10 @@ public sealed record AssistantSprinklerPressureCommand(string? Identifier, decim
 
     public static PressureRequest? ReadRequest(string question)
     {
-        if (question.Length > 200) return null;
-        var match = Instruction.Match(AssistantSpokenNumbers.NormalizeDecimals(question));
+        if (question.Length > 350 || question.IndexOfAny(['\r', '\n']) >= 0) return null;
+        var (instruction, surface) = ReadSurfaceQualifier(question);
+        if (surface is { Length: 0 }) return null;
+        var match = Instruction.Match(AssistantSpokenNumbers.NormalizeDecimals(instruction));
         if (!match.Success) return null;
         var value = match.Groups["value"].Value;
         decimal? amount = decimal.TryParse(value.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var numeric)
@@ -86,8 +95,21 @@ public sealed record AssistantSprinklerPressureCommand(string? Identifier, decim
         var unitText = match.Groups["unit"].Value.Trim();
         var unit = unitText.Length > 0 ? FindUnit(unitText) : null;
         return (id.Success && identifier.Length == 0) || (unitText.Length > 0 && unit is null)
-            ? null : new(id.Success ? identifier : null, amount.Value, unit);
+            ? null : new(id.Success ? identifier : null, amount.Value, unit) { Surface = surface };
     }
+
+    public static (string Instruction, string? Surface) ReadSurfaceQualifier(string question)
+    {
+        if (question.Length > 350 || SurfaceQualifier.Match(question) is not { Success: true } match)
+            return (question, null);
+        var name = match.Groups["quoted"].Success ? match.Groups["quoted"] : match.Groups["plain"];
+        return (question[..match.Index], name.Value.Trim());
+    }
+
+    public static Guid? ResolveSurface(IEnumerable<SurfaceIrrigationInventoryDto> surfaces, string name)
+        => surfaces.Where(surface => surface.SurfacePubId != Guid.Empty
+                && string.Equals(surface.SurfaceName.Trim(), name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray()
+                is [var match] ? match.SurfacePubId : null;
 
     static AgronomyUnitDefinition? FindUnit(string unit)
         => AgronomyUnitCatalog.Find(unit, UnitTypes.AirPressure)

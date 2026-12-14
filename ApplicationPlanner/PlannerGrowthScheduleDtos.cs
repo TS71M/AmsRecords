@@ -27,7 +27,17 @@ public sealed record PlannerGrowthSchedulePreviewDto(PlannerGrowthScheduleReques
     ApplicationPlanProductGuidance.Analysis? NitrogenAnalysis = null, decimal? DensityKgPerLitre = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PlannerGrowthScheduleReplacedEntryDto>? ReplacedEntries = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GrowthScheduleProgramme? PreviousProgramme = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? DeliveredFixedDose = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? DeliveredFixedDose = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GrowthScheduleSeason? PreviousSeason { get; init; }
+
+    [JsonIgnore]
+    public DateOnly? EarlierMidpointDate
+        => Request.FixedProgramme is { ApplicationCount: 3 } && Entries is [var first, var middle, var last]
+            && middle.Date > first.Date && last.Date.DayNumber - middle.Date.DayNumber == middle.Date.DayNumber - first.Date.DayNumber + 1
+            ? middle.Date : null;
+}
 public sealed record PlannerGrowthScheduleReplacedEntryDto(Guid PlanItemPubId, DateOnly Date, decimal Rate, decimal ProductQuantity,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RateUnit = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProductQuantityUnit = null);

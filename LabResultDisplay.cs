@@ -63,6 +63,9 @@ public static class LabResultDisplay
     public static (string? Value, string? Symbol, MeasurementUnit? Unit) Describe(decimal? value, string? text, string? recordedSymbol,
         AgronomyUnitDefinition? source, MeasurementUnit? selected, string format = "0.############################", int? precision = 6)
     {
+        if (string.Equals(recordedSymbol?.Trim(), AgronomyUnitCatalog.Get(MeasurementUnit.soil_ph).Symbol, StringComparison.OrdinalIgnoreCase))
+            format = "F1";
+
         var target = source is null || selected is null ? null
             : AgronomyUnitCatalog.All.FirstOrDefault(unit => unit.Id == selected && unit.Type == source.Type);
         if (source is not null && target is not null && source.Id != target.Id && TryRead(value, text, out var amount)

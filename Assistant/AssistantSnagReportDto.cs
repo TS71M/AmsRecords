@@ -1,6 +1,14 @@
 using AmsRecords.SnagLists;
+using static AmsRecords.SnagLists.SnagListDtos;
 
 namespace AmsRecords.Assistant;
+
+public sealed record AssistantSnagAssignmentDto(Guid SnagPubId, Guid AssigneePubId, string ReviewStamp)
+{
+    public bool Matches(SnagListDto snag, Guid field) => SnagPubId != Guid.Empty && AssigneePubId != Guid.Empty
+        && field != Guid.Empty && snag.PubId == SnagPubId && snag.FieldPubId == field && !snag.Completed && snag.CanEdit
+        && SnagListDtos.IsReviewStamp(ReviewStamp) && SnagListDtos.ReviewStamp(snag) == ReviewStamp;
+}
 
 public sealed record AssistantSnagReportDto(string Title, string Description, Guid? HolePubId,
     Guid? AssignedUserPubId = null, int? Priority = null)

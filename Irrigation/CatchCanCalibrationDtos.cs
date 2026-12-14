@@ -91,7 +91,14 @@ public static class CatchCanCalibrationDtos
     public sealed record CatchCanAreaOptionDto(
         [property: JsonPropertyName("pubId")] Guid PubId,
         [property: JsonPropertyName("name")] string Name,
-        [property: JsonPropertyName("hasBoundary")] bool HasBoundary);
+        [property: JsonPropertyName("hasBoundary")] bool HasBoundary)
+    {
+        [JsonPropertyName("systemName")]
+        public string? SystemName { get; init; }
+
+        [JsonIgnore]
+        public string DisplayName => string.IsNullOrWhiteSpace(SystemName) ? Name : $"{Name} · {SystemName}";
+    }
 
     public sealed record CatchCanWorkspaceDto(
         [property: JsonPropertyName("fieldPubId")] Guid FieldPubId,

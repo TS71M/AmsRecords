@@ -5,7 +5,7 @@ using static AmsRecords.Products.ProductsDtos;
 
 namespace AmsRecords.Products;
 
-public sealed record ProductListQueueCommand(string Name, bool Skipped)
+public sealed record ProductListQueueCommand(string? Name, bool Skipped, string? SourceRow = null)
 {
     public const string OpenSourceRowPattern = @"^(?:(?:please|bitte)\s+)?(?:(?:open|review|show)\s+(?:the\s+)?(?:source\s+)?row|(?:öffne|prüfe|zeige)\s+(?:die\s+)?(?:quellzeile|zeile))\s+(?<row>[0-9]{1,3}|[\p{L}]{1,30}(?:[-\s]+[\p{L}]{1,30}){0,2})(?:\s+(?:in|from)\s+the\s+list|\s+(?:in|aus)\s+der\s+liste)?[.!?]?$";
     const string SpokenIndex = @"(?:[0-9]{1,3}|[\p{L}]{1,30}(?:[-\s]+[\p{L}]{1,30}){0,2})";
@@ -20,6 +20,11 @@ public sealed record ProductListQueueCommand(string Name, bool Skipped)
     public const string DescribeSourceTranscriptionPattern = @"^(?:(?:please|bitte)\s+)?(?:(?:read (?:me )?|what does )source row (?<row>[0-9]{1,3}|"
         + AssistantSpokenNumbers.CardinalPhrasePattern + @")(?: say)?|(?:lies (?:mir )?(?:die )?quellzeile|was steht in (?:der )?quellzeile) (?<germanRow>[0-9]{1,3}|"
         + AssistantSpokenNumbers.CardinalPhrasePattern + @"))(?: vor)?[.!?]?$";
+    const string QueueRowNumber = @"(?<row>[0-9]{1,3}|" + AssistantSpokenNumbers.CardinalPhrasePattern + ")";
+    static readonly Regex QueueSourceRow = new(@"\A(?:(?:please|bitte)\s+)?(?:(?:(?<skip>skip)\s+|restore\s+)(?:the\s+)?source\s+row\s+"
+        + QueueRowNumber + @"(?:\s+(?:in|to)\s+the\s+list)?|(?<skip>überspringe)\s+(?:die\s+)?quellzeile\s+"
+        + QueueRowNumber + @"(?:\s+in\s+der\s+liste)?|stelle\s+(?:die\s+)?quellzeile\s+"
+        + QueueRowNumber + @"(?:\s+in\s+der\s+liste)?\s+wieder\s+her)[.!]?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public static string? ReadSourceMatchesQuestion(string question) => ReadSourceRow(question, DescribeSourceMatchesPattern);
     public static string? ReadSourceTranscriptionQuestion(string question) => ReadSourceRow(question, DescribeSourceTranscriptionPattern)
@@ -66,6 +71,8 @@ public sealed record ProductListQueueCommand(string Name, bool Skipped)
     public static ProductListQueueCommand? Parse(string question)
     {
         if (question.Length > 4000) return null;
+        if (question.Length <= 200 && question.IndexOfAny(['\r', '\n']) < 0 && QueueSourceRow.Match(question.Trim()) is { Success: true } source)
+            return new(null, source.Groups["skip"].Success, Regex.Replace(source.Groups["row"].Value, @"\s+", " "));
         var match = Regex.Match(question,
             """
             ^\s*(?:(?:please|bitte|por\s+favor|s’il\s+vous\s+plaît|s'il\s+vous\s+plaît)\s+)?
@@ -79,6 +86,10 @@ public sealed record ProductListQueueCommand(string Name, bool Skipped)
         var name = match.Groups["name"].Value.Trim().Trim('"', '\'', '„', '“', '”', '«', '»').Trim();
         return match.Success && name.Length > 0 ? new(name, match.Groups["skip"].Success) : null;
     }
+
+    public ProductListImportItemDto? FindTarget(ProductListImportPreviewDto list)
+        => SourceRow is { } source ? FindUniqueSourceRow(list, source)
+            : Name is { } name ? FindUniqueRow(list, name) : null;
 
     public static ProductListImportItemDto? FindUniqueRow(ProductListImportPreviewDto list, string name)
     {

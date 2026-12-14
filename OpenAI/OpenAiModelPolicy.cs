@@ -3,6 +3,7 @@ namespace AmsRecords.OpenAI;
 /// <summary>Redirect legacy Sol selections, including stored environment overrides.</summary>
 public static class OpenAiModelPolicy
 {
+    public const string Astra63 = "gpt-6.3-astra";
     public const string Sol = "gpt-6.1-sol";
     public const string Sol62 = "gpt-6.2-sol";
     public const string Terra = "gpt-6.1-terra";
@@ -33,6 +34,9 @@ public static class OpenAiModelPolicy
             return Sol;
         return value;
     }
+
+    public static bool RequiresReasoning(string model)
+        => IsCurrentSol(model) || IsFamily(model, Astra63) || IsFamily(model, "gpt-6-astra");
 
     public static bool IsCurrentSol(string model)
         => IsFamily(model, Sol) || IsFamily(model, Sol62);

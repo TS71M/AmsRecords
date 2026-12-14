@@ -8,6 +8,46 @@ namespace AmsRecords.Products;
 
 public static class ProductMatchPresentation
 {
+    public const string LabelComparisonPattern =
+        @"^(?:(?<english>(?:please\s+)?compare\s+(?:(?<englishReference>it)|(?:(?:the|this)\s+)?(?:attached\s+)?(?:product\s+)?label)\s+(?:with|against|to))"
+        + @"|(?:bitte\s+)?vergleiche\s+(?:(?<germanReference>es)|(?:das\s+)?(?:angehängte\s+)?(?:produkt)?etikett)\s+mit)\s+(?<choice>[^\r\n;!?]+?)[.!?]?$";
+    public const string LabelComparisonChoicePattern = @"(?:^|\s)(?:match|treffer|option)(?=\s|$)";
+    public const string GermanLabelComparisonArticlePattern = @"^dem\s+";
+    public const string CompareOpenedLabelEnglish = "Compare the attached label with this one.";
+    public const string CompareOpenedLabelGerman = "Vergleiche das angehängte Etikett mit diesem Produkt.";
+
+    public static bool IsOpenedLabelComparison(string question)
+        => question.Equals(CompareOpenedLabelEnglish, StringComparison.OrdinalIgnoreCase)
+            || question.Equals(CompareOpenedLabelGerman, StringComparison.OrdinalIgnoreCase);
+
+    public readonly record struct LabelComparison(string SelectionText, bool English)
+    {
+        public string Command => English ? CompareOpenedLabelEnglish : CompareOpenedLabelGerman;
+
+        public Choice? Select(IReadOnlyList<Choice> choices)
+            => TrySelect(SelectionText, choices, out var selection)
+                || TrySelect((English ? "Open " : "Öffne ") + SelectionText, choices, out selection)
+                ? selection : null;
+    }
+
+    public static LabelComparison? ReadLabelComparison(string question, bool hasLabelContext = false)
+    {
+        if (question.Length > 280) return null;
+        var match = Regex.Match(question.Trim(), LabelComparisonPattern, CommandOptions);
+        if (!match.Success || !hasLabelContext && (match.Groups["englishReference"].Success || match.Groups["germanReference"].Success))
+            return null;
+        var english = match.Groups["english"].Success;
+        var choice = match.Groups["choice"].Value;
+        if (!english) choice = Regex.Replace(choice, GermanLabelComparisonArticlePattern, "den ", CommandOptions);
+        var catalogueChoice = Regex.Replace(choice, NutrientFirstChoicePattern,
+            "${choiceLead}${connector} ${nutrientValue} ${nutrientTerm}", CommandOptions);
+        if (!Regex.IsMatch(choice, LabelComparisonChoicePattern, CommandOptions)
+            && !Regex.IsMatch(choice, PositionReplyPattern, CommandOptions)
+            && !Regex.IsMatch(catalogueChoice, CatalogueChoicePattern, CommandOptions))
+            return null;
+        return new(choice, english);
+    }
+
     const RegexOptions CommandOptions = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     public const string MatchListQuestionPattern =
         @"^(?:what (?:product |catalogue )?matches did you find|(?:please )?(?:read|list) (?:out )?(?:the )?(?:product |catalogue )?matches"
@@ -17,8 +57,15 @@ public static class ProductMatchPresentation
     public static bool AsksForMatchList(string question) => question.Length <= 120 && MatchReadout.IsMatch(question.Trim());
 
     const string OpenCommand = @"(?:(?:please\s+)?(?:open|show(?:\s+me)?)|(?:bitte\s+)?(?:öffne|zeige(?:\s+mir)?))\s+(?:bitte\s+)?";
+    public const string SingleMatchCommandPattern = "^" + OpenCommand
+        + @"(?:(?:the\s+)?(?:product\s+)?match|(?:that|this)\s+(?:product|one)|it|(?:den\s+)?treffer|dieses\s+produkt|es)"
+        + @"(?:,?\s+(?:please|bitte))?$";
     const string PackAmount = @"[0-9]{1,12}(?:[.,][0-9]{1,6})?";
     const string PackUnit = @"[\p{L}][\p{L}\p{N}. \t-]{0,39}?";
+    const string PackHyphen = @"[-\u2010\u2011]";
+    const string PackAmountSeparator = @"[ \t]*(?:" + PackHyphen + @"[ \t]*)?";
+    const string PackTargetSeparator = @"(?:[ \t]*" + PackHyphen + @"[ \t]*|\s+)";
+    const string Container = @"(?:bag|sack|bottle|container|canister|kanister|flasche|beutel)";
     const string Article = @"(?:(?:the|den|das)\s+)?";
     const string MatchTarget = @"(?:product\s+match|match|product|one|treffer|produkt)";
     const string PackTarget = @"(?:product\s+match|match|product|one|pack|treffer|produkt|gebinde)";
@@ -26,6 +73,7 @@ public static class ProductMatchPresentation
     const string PackQualifier = @"(?:with\s+(?:(?:a|the)\s+)?|in\s+(?:(?:a|the)\s+)?|mit\s+(?:(?:einem|einer|der|dem)\s+)?|im\s+)";
     const string Barcode = @"(?:barcode|gtin|ean)";
     const string GramsPerLitre = @"(?:g[ \t]*/[ \t]*l|g[ \t]*[·⋅][ \t]*l[ \t]*(?:[-−]1|⁻¹)|grams?[ \t]+per[ \t]+lit(?:re|er)|gramm[ \t]+pro[ \t]+liter)";
+    public const string MilligramsPerLitrePattern = @"(?:mg[ \t]*/[ \t]*l|mg[ \t]*(?:[·⋅][ \t]*|[ \t]+)l[ \t]*(?:[-−]1|⁻¹)|milligrams?[ \t]+per[ \t]+lit(?:re|er)|milligramm[ \t]+pro[ \t]+liter)";
     const string GramsPerKilogram = @"(?:g[ \t]*/[ \t]*kg|g[ \t]*(?:[·⋅][ \t]*|[ \t]+)kg[ \t]*(?:[-−]1|⁻¹)|grams?[ \t]+per[ \t]+kilogram(?:me)?|gramm[ \t]+pro[ \t]+kilogramm)";
     const string CatalogueQualifier = @"\s+(?:from|von|aus\s+dem\s+katalog\s+von)\s+(?<company>[^\r\n!?;]{1,160}?)";
     static readonly (string Code, string Names)[] NutrientNames =
@@ -48,26 +96,32 @@ public static class ProductMatchPresentation
         => string.Join("|", NutrientNames.Select(nutrient => $"(?<{prefix}{nutrient.Code}>{nutrient.Names})"));
     static string NutrientChoice(string prefix, string perLitre, string perKilogram)
         => $"(?<{prefix}Amount>{PackAmount})" + @"[ \t]*(?:%|percent|prozent|"
-            + $"(?<{perLitre}>{GramsPerLitre})|(?<{perKilogram}>{GramsPerKilogram}))"
+            + $"(?<{perLitre}>{GramsPerLitre}|(?<{perLitre}Milli>{MilligramsPerLitrePattern}))|(?<{perKilogram}>{GramsPerKilogram}))"
             + @"\s+(?:of\s+)?(?:" + NamedNutrients(prefix) + ")";
-    const string CatalogueChoiceLead = "^(?:" + OpenCommand + Article + @"|(?:the|der|das)\s+)"
+    const string CatalogueChoiceLead = "^(?:" + OpenCommand + Article + @"|(?:the|der|den|das)\s+)"
         + @"(?:(?<status>(?:in)?active|(?:in)?aktiv(?:en|e)?)\s+)?";
-    const string NutrientMatchTarget = @"(?:(?<firstAmount>" + PackAmount + @")[ \t]*(?<firstUnit>" + PackUnit + @")\s+" + PackTarget
-        + "|" + MatchTarget + ")";
+    const string SameLabelPackQualifier = @"(?<sameLabelPack>with\s+(?:the\s+)?(?:same|matching)\s+(?:pack|packaging)\s+size(?:\s+as\s+(?:on\s+)?the\s+label)?"
+        + @"|mit\s+(?:(?:der|einer)\s+)?(?:gleichen|passenden)\s+gebindegröße(?:\s+wie\s+auf\s+dem\s+etikett)?)";
+    const string SameLabelPhotoQualifier = @"(?<sameLabelPhoto>with\s+(?:the\s+)?(?:same|identical)\s+(?:label\s+)?(?:photo|image)"
+        + @"|mit\s+(?:dem\s+)?(?:gleichen|identischen)\s+(?:etikettenfoto|etikettenbild|foto|bild))";
+    const string BarcodeTarget = @"(?<barcode>(?:(?:verified\s+)?" + Barcode + @"\s+match|(?:verifizierten\s+)?" + Barcode + @"[-\s]+treffer|" + MatchTarget
+        + @"\s+(?:with\s+(?:the\s+)?(?:verified\s+)?|mit\s+(?:dem\s+)?(?:verifiziertem\s+|verifizierten\s+)?)" + Barcode + "))";
+    const string NutrientConnector = @"(?:with|mit|and|und)";
+    const string NutrientMatchTarget = @"(?:(?<firstAmount>" + PackAmount + ")" + PackAmountSeparator
+        + "(?<firstUnit>" + PackUnit + ")" + PackTargetSeparator + "|(?!" + Container + @"\b))"
+        + "(?:" + PackTarget + @"(?:\s+(?:" + SameLabelPackQualifier + "|" + SameLabelPhotoQualifier + "))?|" + Container + "|" + BarcodeTarget + ")";
     public static readonly string NutrientFirstChoicePattern = "(?<choiceLead>" + CatalogueChoiceLead + NutrientMatchTarget
-        + @"\s+)(?<connector>with|mit)\s+(?<nutrientTerm>" + NamedNutrients("nutrient")
+        + @"\s+)(?<connector>" + NutrientConnector + @")\s+(?<nutrientTerm>" + NamedNutrients("nutrient")
         + @")\s+(?:at|of|bei|von)\s+(?<nutrientValue>" + PackAmount
-        + @"[ \t]*(?:%|percent|prozent|" + GramsPerLitre + "|" + GramsPerKilogram + @"))(?=\s|[.!?]|$)";
+        + @"[ \t]*(?:%|percent|prozent|" + GramsPerLitre + "|" + MilligramsPerLitrePattern + "|" + GramsPerKilogram + @"))(?=\s|[.!?]|$)";
     public static readonly string CatalogueChoicePattern = CatalogueChoiceLead
         + "(?:" + NutrientMatchTarget
-        + @"(?:\s+(?:with|mit)\s+" + NutrientChoice("nutrient", "perLitre", "perKilogram")
+        + @"(?:\s+" + NutrientConnector + @"\s+" + NutrientChoice("nutrient", "perLitre", "perKilogram")
         + @"(?:\s*,?\s+(?:and|und)\s+" + NutrientChoice("secondNutrient", "secondPerLitre", "secondPerKilogram") + ")?)?"
-        + @"|(?<barcode>(?:(?:verified\s+)?" + Barcode + @"\s+match|(?:verifizierten\s+)?" + Barcode + @"[-\s]+treffer|" + MatchTarget
-        + @"\s+(?:with\s+(?:the\s+)?(?:verified\s+)?|mit\s+(?:dem\s+)?(?:verifiziertem\s+|verifizierten\s+)?)" + Barcode + "))"
         + @"|" + MatchTarget + @"\s+" + PackQualifier + @"(?:" + PackSizeLabel + @"\s+(?:of|von)\s+)?"
-        + @"(?<lastAmount>" + PackAmount + @")[ \t]*(?<lastUnit>" + PackUnit + @")(?:\s+(?:pack|packaging|gebinde))?"
-        + @"|" + MatchTarget + @"\s+(?<sameLabelPack>with\s+(?:the\s+)?(?:same|matching)\s+(?:pack|packaging)\s+size|mit\s+(?:(?:der|einer)\s+)?(?:gleichen|passenden)\s+gebindegröße)"
-        + @"|" + MatchTarget + @"\s+(?<sameLabelPhoto>with\s+(?:the\s+)?(?:same|identical)\s+(?:label\s+)?(?:photo|image)|mit\s+(?:dem\s+)?(?:gleichen|identischen)\s+(?:etikettenfoto|etikettenbild|foto|bild))"
+        + @"(?<lastAmount>" + PackAmount + ")" + PackAmountSeparator + "(?<lastUnit>" + PackUnit + ")"
+        + "(?:" + PackTargetSeparator + "(?:pack|packaging|gebinde|" + Container + "))?"
+        + @"|" + MatchTarget + @"(?:\s*,\s*|\s+)(?<labelAgreement>(?:that|which)\s+(?:agrees\s+with|matches)\s+the\s+label|der\s+mit\s+dem\s+etikett\s+übereinstimmt)"
         + @"|" + MatchTarget + @"\s+(?:named|called|namens)\s+(?<name>""[^""\r\n]{1,160}""|[^""\r\n!?;]{1,160}?)"
         + @")(?:" + CatalogueQualifier + @")?[.!?]?$";
 
@@ -102,8 +156,25 @@ public static class ProductMatchPresentation
             ?.ToDictionary(entry => entry.Key, entry => NutrientKey(entry.Value));
         public IReadOnlyDictionary<string, string>? NutrientGramsPerLitreKeys => Match.Catalogue?.NutrientsGramsPerLitre
             ?.ToDictionary(entry => entry.Key, entry => NutrientKey(entry.Value));
+        public IReadOnlyDictionary<string, string>? NutrientMilligramsPerLitreKeys => Match.Catalogue?.NutrientsGramsPerLitre
+            ?.ToDictionary(entry => entry.Key, entry => NutrientKey(AgronomyUnitCatalog.Convert(entry.Value,
+                Lib.Enums.Units.water_gl, Lib.Enums.Units.water_mgl)));
         public IReadOnlyList<string>? PackKeys => Match.Catalogue is { Pack: > 0, PackUnit: { } label }
             ? PackAliases(Match.Catalogue.Pack, label) : null;
+
+        public string Readout(Func<string, string> text)
+        {
+            var packEvidence = Match.Catalogue switch
+            {
+                { LabelPackAndNutrientsAgree: true } => text("Printed pack size and comparable nutrients match"),
+                { LabelPackMatches: true } => text("Printed pack size matches"),
+                { LabelPackMatches: false } => text("Saved pack size differs"),
+                _ => null
+            };
+            return Join(Label, Match.IdentityVerified ? text("Verified barcode match") : null,
+                Match.HasSameUploadedLabelImage ? text("Identical label photo") : null, packEvidence,
+                Match.Catalogue?.LabelNutrientsDiffer == true ? text("Verified nutrient data differs from the label") : null);
+        }
     }
 
     public static IReadOnlyList<Choice> Describe(IEnumerable<ProductWebsiteImportMatchDto> matches, string inactiveLabel)
@@ -140,13 +211,16 @@ public static class ProductMatchPresentation
         var barcode = catalogueChoice.Groups["barcode"].Success;
         var sameLabelPack = catalogueChoice.Groups["sameLabelPack"].Success;
         var sameLabelPhoto = catalogueChoice.Groups["sameLabelPhoto"].Success;
-        if (catalogueChoice.Success && (amount.Success || company.Success || status.Success || requestedName.Success || nutrientAmount.Success || barcode || sameLabelPack || sameLabelPhoto))
+        var labelAgreement = catalogueChoice.Groups["labelAgreement"].Success;
+        if (catalogueChoice.Success && (amount.Success || company.Success || status.Success || requestedName.Success || nutrientAmount.Success || barcode || sameLabelPack || sameLabelPhoto || labelAgreement))
         {
             var eligible = barcode ? choices.Where(choice => choice.Match.IdentityVerified) : choices.AsEnumerable();
             if (sameLabelPack)
                 eligible = eligible.Where(choice => choice.Match.Catalogue?.LabelPackMatches == true);
             if (sameLabelPhoto)
                 eligible = eligible.Where(choice => choice.Match.HasSameUploadedLabelImage);
+            if (labelAgreement)
+                eligible = eligible.Where(choice => choice.Match.Catalogue?.LabelPackAndNutrientsAgree == true);
             if (status.Success)
             {
                 var active = !status.Value.StartsWith("in", StringComparison.OrdinalIgnoreCase);
@@ -175,15 +249,14 @@ public static class ProductMatchPresentation
             selection = eligible.Take(2).ToArray() is [var exactCatalogueChoice] ? exactCatalogueChoice : null;
             return true;
         }
-        var command = Regex.Match(text,
-            @"\A(?:(?:please\s+)?(?:open|show(?:\s+me)?)|(?:bitte\s+)?(?:öffne|zeige(?:\s+mir)?))\s+(?<target>[^\r\n]+)\z", CommandOptions);
-        if (!command.Success) return false;
-        var target = command.Groups["target"].Value;
-        if (Regex.IsMatch(target, @"\A(?:(?:the\s+)?(?:product\s+)?match|that\s+product|(?:den\s+)?treffer|dieses\s+produkt)\z", CommandOptions))
+        if (Regex.IsMatch(text, SingleMatchCommandPattern, CommandOptions))
         {
             selection = choices.Count == 1 ? choices[0] : null;
             return true;
         }
+        var command = Regex.Match(text, "^" + OpenCommand + @"(?<target>[^\r\n]+)\z", CommandOptions);
+        if (!command.Success) return false;
+        var target = command.Groups["target"].Value;
         var name = NormalizeLabel(target);
         var unlabelled = NormalizeLabel(Regex.Replace(target,
             @"\A(?:(?:the\s+)?(?:product(?:\s+match)?|match)|(?:das\s+)?produkt|(?:den\s+)?treffer)\s+", "", CommandOptions));
@@ -202,6 +275,8 @@ public static class ProductMatchPresentation
         var requested = decimal.Parse(amount.Value.Replace(',', '.'), CultureInfo.InvariantCulture);
         if (match.Groups[perKilogram].Success)
             requested = AgronomyUnitCatalog.Convert(requested, Lib.Enums.Units.soil_gkg, Lib.Enums.Units.soil_concentration_percent);
+        else if (match.Groups[perLitre + "Milli"].Success)
+            requested = AgronomyUnitCatalog.Convert(requested, Lib.Enums.Units.water_mgl, Lib.Enums.Units.water_gl);
         return choices.Where(choice => (concentration ? choice.Match.Catalogue?.NutrientsGramsPerLitre : choice.Match.Catalogue?.NutrientsPercentByMass)
             is { } saved && saved.TryGetValue(code, out var value) && value == requested);
     }

@@ -105,6 +105,8 @@ public static class FieldMeasurementDtos
         [property: JsonPropertyName("surfaceName")] string SurfaceName,
         [property: JsonPropertyName("label")] string Label)
     {
+        public int? HoleNumber { get; init; }
+
         [JsonIgnore]
         public string RecordingLabel
         {

@@ -68,7 +68,8 @@ public static class FieldDiaryDtos
         [property: JsonPropertyName("importantOnly")] bool ImportantOnly = false,
         [property: JsonPropertyName("categories")] string? Categories = null,
         [property: JsonPropertyName("skip")] int? Skip = null,
-        [property: JsonPropertyName("take")] int? Take = null
+        [property: JsonPropertyName("take")] int? Take = null,
+        [property: JsonPropertyName("entryPubId")] Guid? EntryPubId = null
     );
 
     public sealed record FieldDiaryItemDto(

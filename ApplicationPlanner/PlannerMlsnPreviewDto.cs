@@ -14,4 +14,7 @@ public sealed record ApplyPlannerMlsnTargetDto(PlannerMlsnPreviewRequest Request
 public sealed record PlannerMlsnPreviewDto(PlannerMlsnPreviewRequest Request, int PlanningYear,
     DateTime EvidenceCapturedAtUtc, DateTime SampleDate, Guid SurfacePubId, string SurfaceName,
     string Element, decimal SoilTestMgPerKg, SoilEffectiveAnalyteGuidelineDto Guideline,
-    MlsnNutrientBudgetPolicy.Result Budget, string PreviewToken);
+    MlsnNutrientBudgetPolicy.Result Budget, string PreviewToken, PlannerMlsnReportedOxideDto? ReportedOxide = null);
+
+public sealed record PlannerMlsnReportedOxideDto(string Formula, decimal SoilTestMgPerKg, decimal MinimumMgPerKg,
+    decimal ElementalMinimumMgPerKg);

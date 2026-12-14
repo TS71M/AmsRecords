@@ -15,6 +15,9 @@ public sealed record AssistantPlannerFrozenProductDto(Guid ProductId, string Sta
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool PriceFieldHidden { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HandlingReview { get; init; }
+
     public int FieldIndex(int legacyIndex) => PriceFieldHidden && legacyIndex > (RateUnitReview || PackagingUnitReview ? 6 : 5)
         ? legacyIndex - 1 : legacyIndex;
 }
@@ -196,6 +199,8 @@ public sealed record AssistantFormSnapshotDto(Guid Id, IReadOnlyList<AssistantFo
     public AssistantQuoteReviewDto? QuoteReview { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? TaskMappingReviewId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TaskDefinitionReviewStamp { get; init; }
 }
 
 public sealed record AssistantQuoteReviewDto(Guid QuoteId, Guid Version,
@@ -266,10 +271,13 @@ public static class AssistantFormPolicy
             || form.DiagnosticRequestPubId == Guid.Empty
             || form.RequisitionVersion == Guid.Empty
             || form.WorkConversationId == Guid.Empty
-            || new[] { form.MachineryReviewStamp, form.HoleReviewStamp, form.SnagReviewStamp, form.ContactReviewStamp, form.LocationReviewStamp }.Count(stamp => stamp is not null) > 1
-            || (form.MachineryReviewStamp ?? form.HoleReviewStamp ?? form.SnagReviewStamp ?? form.ContactReviewStamp ?? form.LocationReviewStamp) is { } recordStamp && (recordStamp.Length != 64 || !recordStamp.All(Uri.IsHexDigit)
+            || new[] { form.MachineryReviewStamp, form.HoleReviewStamp, form.SnagReviewStamp, form.ContactReviewStamp, form.LocationReviewStamp, form.TaskDefinitionReviewStamp }.Count(stamp => stamp is not null) > 1
+            || (form.MachineryReviewStamp ?? form.HoleReviewStamp ?? form.SnagReviewStamp ?? form.ContactReviewStamp ?? form.LocationReviewStamp
+                ?? form.TaskDefinitionReviewStamp) is { } recordStamp && (recordStamp.Length != 64 || !recordStamp.All(Uri.IsHexDigit)
                 || form.PhotoFieldId.HasValue || form.TdrMeasurementPubId.HasValue || form.SoilSurfacePubId.HasValue
                 || form.DiagnosticRequestPubId.HasValue || form.RequisitionVersion.HasValue || form.RequisitionDraftLines || form.WorkConversationId.HasValue)
+            || form.TaskDefinitionReviewStamp is not null && (form.TaskMappingReviewId.HasValue
+                || form.Fields is not [{ Type: "text" }, { Type: "number" }, { Type: "textarea" }, { Type: "checkbox", Value: "true" or "false" }])
             || form.WorkConversationId.HasValue != (form.WorkAudienceToken is { Length: 64 })
             || form.WorkAudienceToken is not null && (!form.WorkConversationId.HasValue || !form.WorkAudienceToken.All(Uri.IsHexDigit))
             || form.WorkConversationId.HasValue && (form.PhotoFieldId.HasValue || form.TdrMeasurementPubId.HasValue
@@ -322,6 +330,9 @@ public static class AssistantFormPolicy
 
     static bool ValidFrozenProduct(IReadOnlyList<AssistantFormFieldDto>? fields, AssistantPlannerFrozenProductDto review)
     {
+        if (review.HandlingReview)
+            return review.PriceFieldHidden && !review.RateUnitReview && !review.PackagingUnitReview && !review.NutrientIndex.HasValue
+                && fields is [{ Type: "text" }, { Type: "select" }, { Type: "select" }];
         if (review.PackagingUnitReview && review.RateUnitReview
             || review.NutrientIndex.HasValue && (review.PackagingUnitReview || review.RateUnitReview)) return false;
         List<string> expected = ["text", "text", "number", "number", "number", "number", "checkbox"];
@@ -336,10 +347,14 @@ public static class AssistantFormPolicy
         => sites is null || sites.Count <= 1000 && !sites.Contains(Guid.Empty) && sites.Distinct().Count() == sites.Count;
 
     public static bool ValidPatch(AssistantFormSnapshotDto form, IReadOnlyList<AssistantFormValueDto>? values, bool allowApplicationDose = false,
-        bool allowTemporaryReplacement = false, bool allowPlannerSeasonCopy = false)
+        bool allowTemporaryReplacement = false, bool allowPlannerSeasonCopy = false, bool allowAreaGrowthFallback = false,
+        bool allowIrrigationSimulator = false)
         => Valid(form) && values is { Count: > 0 and <= 40 }
             && values.Select(v => v?.FieldId).Distinct().Count() == values.Count
             && (allowTemporaryReplacement && form.TemporaryReplacementCompanyId.HasValue || allowPlannerSeasonCopy && form.PlannerSeasonCopy
+                || allowAreaGrowthFallback && form.Fields is [{ Type: "number" }, { Type: "checkbox" }] && values.Count == 2
+                || allowIrrigationSimulator && form.IrrigationSimulatorAreaId is { } area && area != Guid.Empty
+                    && form.Fields is [{ Type: "number" }, { Type: "number" }, { Type: "checkbox", Value: "true" or "false" }]
                 || form.TdrAnalysisFilters || form.PlannerFrozenAreaId.HasValue || form.PlannerFrozenProduct?.NutrientIndex is not null
                 || form.PlannerFrozenProduct?.RateUnitReview == true || values.Count == 1
                 || values.All(v => !form.Fields.Any(f => f.Id == v?.FieldId && f.Type is "select" or "checkbox"
